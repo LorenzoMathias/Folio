@@ -78,3 +78,26 @@ def test_json_formatter_uses_request_id_context() -> None:
     assert payload["request_id"] == "ctx-42"
     assert payload["level"] == "INFO"
     assert payload["message"] == "hello"
+
+
+async def test_cors_allows_configured_frontend_origins(client: AsyncClient) -> None:
+    for origin in ("http://localhost:5173", "http://localhost:3000"):
+        preflight = await client.options(
+            "/api/v1/auth/login",
+            headers={
+                "Origin": origin,
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "Authorization, Content-Type",
+            },
+        )
+        assert preflight.status_code == 200
+        assert preflight.headers.get("access-control-allow-origin") == origin
+
+    denied = await client.options(
+        "/api/v1/auth/login",
+        headers={
+            "Origin": "https://evil.example.com",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+    assert denied.headers.get("access-control-allow-origin") is None

@@ -1,3 +1,4 @@
+import json
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -18,6 +19,7 @@ class Settings(BaseSettings):
     app_name: str = "Folio API"
     environment: str = "development"
     log_level: str = "INFO"
+    cors_origins: str = "http://localhost:5173,http://localhost:3000"
 
     database_url: str = "postgresql+asyncpg://folio:folio@localhost:5432/folio"
     database_echo: bool = False
@@ -58,6 +60,17 @@ class Settings(BaseSettings):
     alert_cooldown_hours: int = Field(default=24, ge=1)
 
     health_check_timeout_seconds: float = 3.0
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        raw = self.cors_origins.strip()
+        if not raw:
+            return []
+        if raw.startswith("["):
+            parsed = json.loads(raw)
+            if isinstance(parsed, list):
+                return [str(item).strip() for item in parsed if str(item).strip()]
+        return [origin.strip() for origin in raw.split(",") if origin.strip()]
 
 
 @lru_cache

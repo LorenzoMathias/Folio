@@ -78,7 +78,107 @@ services:
       "
     restart: "no"
 
+  # --- Stack completa (--profile full) ------------------------------------
+  api:
+    profiles: ["full"]
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: folio-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-folio}:${POSTGRES_PASSWORD:-folio}@postgres:5432/${POSTGRES_DB:-folio}
+      REDIS_URL: redis://redis:6379/0
+      S3_ENDPOINT_URL: http://minio:9000
+      S3_PUBLIC_ENDPOINT_URL: http://localhost:${MINIO_API_PORT:-9000}
+      S3_ACCESS_KEY: ${MINIO_ROOT_USER:-folio}
+      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-folio-secret}
+      S3_BUCKET: ${MINIO_BUCKET:-folio-documents}
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-production-please-use-a-long-random-secret}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:5173}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-fastembed}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-intfloat/multilingual-e5-small}
+      RUN_SEED: ${RUN_SEED:-true}
+    ports:
+      - "${API_PORT:-8000}:8000"
+    volumes:
+      - fastembed_cache:/root/.cache
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      start_period: 25s
+      retries: 10
+
+  worker:
+    profiles: ["full"]
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: folio-worker
+    restart: unless-stopped
+    entrypoint: []
+    command: ["arq", "app.worker.WorkerSettings"]
+    depends_on:
+      api:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-folio}:${POSTGRES_PASSWORD:-folio}@postgres:5432/${POSTGRES_DB:-folio}
+      REDIS_URL: redis://redis:6379/0
+      S3_ENDPOINT_URL: http://minio:9000
+      S3_PUBLIC_ENDPOINT_URL: http://localhost:${MINIO_API_PORT:-9000}
+      S3_ACCESS_KEY: ${MINIO_ROOT_USER:-folio}
+      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-folio-secret}
+      S3_BUCKET: ${MINIO_BUCKET:-folio-documents}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-fastembed}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-intfloat/multilingual-e5-small}
+    volumes:
+      - fastembed_cache:/root/.cache
+
+  web:
+    profiles: ["full"]
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: http://localhost:${API_PORT:-8000}
+    container_name: folio-web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-3000}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1/ || exit 1"]
+      interval: 15s
+      timeout: 3s
+      start_period: 5s
+      retries: 5
+
 volumes:
   postgres_data:
   redis_data:
   minio_data:
+  fastembed_cache:
