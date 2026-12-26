@@ -221,12 +221,35 @@ def fuse_rrf(
     ]
 
 
+async def _has_indexed_chunks_in_scope(
+    session: AsyncSession,
+    user: User,
+    department_id: uuid.UUID | None,
+    document_id: uuid.UUID | None,
+) -> bool:
+    stmt = select(DocumentChunk.id).join(Document, Document.id == DocumentChunk.document_id)
+    stmt = _apply_scope_filters(stmt, user, department_id, document_id).limit(1)
+    return (await session.scalar(stmt)) is not None
+
+
 async def search_chunks(
     session: AsyncSession,
     embedder: EmbeddingProvider,
     user: User,
     request: SearchRequest,
 ) -> SearchResponse:
+    # Retorna lista vazia (200) de imediato se não houver trechos indexados no escopo,
+    # evitando carregar/baixar modelo de embedding sem necessidade em bases vazias.
+    if not await _has_indexed_chunks_in_scope(
+        session, user, request.department_id, request.document_id
+    ):
+        return SearchResponse(
+            query=request.q,
+            mode=request.mode,
+            total=0,
+            items=[],
+        )
+
     candidate_limit = (
         max(request.limit * CANDIDATE_MULTIPLIER, MIN_CANDIDATES)
         if request.mode == SearchMode.HYBRID

@@ -107,11 +107,12 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:5173}
       EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-fastembed}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-intfloat/multilingual-e5-small}
+      FASTEMBED_CACHE_PATH: /app/.cache/fastembed
       RUN_SEED: ${RUN_SEED:-true}
     ports:
       - "${API_PORT:-8000}:8000"
     volumes:
-      - fastembed_cache:/root/.cache
+      - fastembed_cache:/app/.cache/fastembed
     healthcheck:
       test:
         [
@@ -153,8 +154,9 @@ services:
       S3_BUCKET: ${MINIO_BUCKET:-folio-documents}
       EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-fastembed}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-intfloat/multilingual-e5-small}
+      FASTEMBED_CACHE_PATH: /app/.cache/fastembed
     volumes:
-      - fastembed_cache:/root/.cache
+      - fastembed_cache:/app/.cache/fastembed
     healthcheck:
       test:
         [

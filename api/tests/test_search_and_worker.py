@@ -445,3 +445,19 @@ async def test_search_validation_and_auth(client: AsyncClient, admin: AuthUser) 
             headers=admin.headers,
         )
     ).json()["items"] == []
+
+
+async def test_search_on_empty_database_returns_200_empty_list(
+    client: AsyncClient, admin: AuthUser
+) -> None:
+    for mode in ("hybrid", "fulltext", "semantic"):
+        resp = await client.post(
+            SEARCH_URL,
+            json={"q": "aviso prévio", "mode": mode},
+            headers=admin.headers,
+        )
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        assert body["mode"] == mode
+        assert body["total"] == 0
+        assert body["items"] == []

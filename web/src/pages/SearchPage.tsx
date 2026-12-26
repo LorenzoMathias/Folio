@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowUpRight, Download, ExternalLink, Search } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, Download, ExternalLink, Loader2, Search, WifiOff } from "lucide-react";
 
 import { Badge } from "../components/ui/Badge";
 import { SegmentedControl } from "../components/ui/SegmentedControl";
@@ -8,7 +8,7 @@ import { Tooltip } from "../components/ui/Tooltip";
 import { useAuth } from "../contexts/AuthContext";
 import { useToast } from "../contexts/ToastContext";
 import { useWorkspace } from "../contexts/WorkspaceContext";
-import { api } from "../lib/api";
+import { ApiError, api, type ApiErrorKind } from "../lib/api";
 import type { MatchedBy, SearchMode, SearchResultItem } from "../types/api";
 
 const EXAMPLE_QUERIES = [
@@ -66,12 +66,24 @@ export function SearchPage() {
   const [results, setResults] = useState<SearchResultItem[]>([]);
   const [executedQuery, setExecutedQuery] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [slowLoading, setSlowLoading] = useState(false);
+  const [error, setError] = useState<{ message: string; kind: ApiErrorKind; status: number } | null>(
+    null,
+  );
   const [downloadingDocId, setDownloadingDocId] = useState<string | null>(null);
 
   useEffect(() => {
     setTopbar({ title: "Busca Inteligente" });
   }, [setTopbar]);
+
+  useEffect(() => {
+    if (!loading) {
+      setSlowLoading(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setSlowLoading(true), 3500);
+    return () => window.clearTimeout(timer);
+  }, [loading]);
 
   const runSearch = useCallback(
     async (qText: string, searchMode: SearchMode, deptId: string) => {
@@ -93,7 +105,15 @@ export function SearchPage() {
         setResults(res.items);
         setExecutedQuery(res.query);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Erro ao executar busca.");
+        if (err instanceof ApiError) {
+          setError({ message: err.message, kind: err.kind, status: err.status });
+        } else {
+          setError({
+            message: err instanceof Error ? err.message : "Erro ao executar busca.",
+            kind: "http",
+            status: 0,
+          });
+        }
       } finally {
         setLoading(false);
       }
@@ -172,7 +192,7 @@ export function SearchPage() {
                 value={queryInput}
                 onChange={(e) => setQueryInput(e.target.value)}
                 placeholder="Pesquise por cláusula, obrigação, multa ou termo contratual..."
-                className="w-full bg-transparent py-1.5 text-sm text-zinc-950 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none"
+                className="w-full bg-transparent py-1.5 text-sm text-zinc-950 dark:text-zinc-100 placeholder:text-zinc-500 dark:placeholder:text-zinc-400/80 focus:outline-none"
               />
             </div>
 
@@ -225,20 +245,38 @@ export function SearchPage() {
       </div>
 
       {error && (
-        <div className="rounded-xl border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-xs text-rose-700 dark:text-rose-300">
-          {error}
+        <div className="rounded-xl border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2.5">
+          {error.kind === "network" || error.kind === "timeout" ? (
+            <WifiOff className="w-4 h-4 shrink-0 mt-0.5" />
+          ) : (
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+          )}
+          <div className="space-y-0.5">
+            <p className="font-medium">
+              {error.kind === "network"
+                ? "Falha de conexão com a API"
+                : error.kind === "timeout"
+                  ? "Tempo limite excedido na consulta"
+                  : `Erro retornado pela API${error.status ? ` (HTTP ${error.status})` : ""}`}
+            </p>
+            <p className="opacity-90">{error.message}</p>
+          </div>
         </div>
       )}
 
-      {/* Resultados / Estado vazio com sugestões clicáveis */}
+      {/* Resultados / Carregamento / Estado vazio com sugestões clicáveis */}
       {loading ? (
-        <div className="space-y-3">
-          {Array.from({ length: 3 }).map((_, idx) => (
-            <div
-              key={idx}
-              className="h-36 rounded-xl border border-zinc-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] animate-pulse"
-            />
-          ))}
+        <div className="rounded-xl border border-zinc-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] p-8 flex flex-col items-center justify-center text-center gap-2.5">
+          <Loader2 className="w-5 h-5 text-indigo-500 animate-spin" />
+          <p className="text-xs font-medium text-zinc-800 dark:text-zinc-200">
+            Buscando nos contratos...
+          </p>
+          {slowLoading && (
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 max-w-md">
+              Preparando o índice semântico pela primeira vez — as próximas buscas serão bem mais
+              rápidas.
+            </p>
+          )}
         </div>
       ) : !executedQuery ? (
         <div className="rounded-xl border border-zinc-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] p-7 space-y-4">

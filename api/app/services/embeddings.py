@@ -33,9 +33,15 @@ def _is_e5_model(model_name: str) -> bool:
 class FastEmbedProvider:
     """Provedor local em CPU via `fastembed` (padrão `intfloat/multilingual-e5-small`)."""
 
-    def __init__(self, model_name: str | None = None, dimensions: int = EMBEDDING_DIM) -> None:
+    def __init__(
+        self,
+        model_name: str | None = None,
+        dimensions: int = EMBEDDING_DIM,
+        cache_dir: str | None = None,
+    ) -> None:
         self.model_name = model_name or settings.embedding_model
         self.dimensions = dimensions
+        self.cache_dir = cache_dir if cache_dir is not None else settings.fastembed_cache_path
         self._use_e5_prefix = _is_e5_model(self.model_name)
         self._model = None
 
@@ -43,7 +49,10 @@ class FastEmbedProvider:
         if self._model is None:
             from fastembed import TextEmbedding  # noqa: PLC0415
 
-            self._model = TextEmbedding(model_name=self.model_name)
+            kwargs: dict[str, str] = {}
+            if self.cache_dir:
+                kwargs["cache_dir"] = self.cache_dir
+            self._model = TextEmbedding(model_name=self.model_name, **kwargs)
         return self._model
 
     def _encode_sync(self, items: list[str]) -> list[list[float]]:

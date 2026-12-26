@@ -161,7 +161,7 @@ export function OverviewPage() {
           value={quickQuery}
           onChange={(e) => setQuickQuery(e.target.value)}
           placeholder="Pesquisar cláusulas, valores, renovações ou obrigações nos contratos..."
-          className="flex-1 bg-transparent py-1.5 text-sm text-zinc-950 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none"
+          className="flex-1 bg-transparent py-1.5 text-sm text-zinc-950 dark:text-zinc-100 placeholder:text-zinc-500 dark:placeholder:text-zinc-400/80 focus:outline-none"
         />
         <button
           type="submit"

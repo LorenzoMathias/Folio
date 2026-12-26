@@ -107,7 +107,7 @@ export function CommandPalette({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Ir para página ou executar ação..."
-            className="w-full bg-transparent text-sm text-zinc-950 dark:text-zinc-50 placeholder:text-zinc-400 focus:outline-none"
+            className="w-full bg-transparent text-sm text-zinc-950 dark:text-zinc-50 placeholder:text-zinc-500 dark:placeholder:text-zinc-400/80 focus:outline-none"
           />
           <kbd className="rounded border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-900 px-1.5 py-0.5 text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
             ESC
@@ -122,7 +122,7 @@ export function CommandPalette({
           ) : (
             grouped.map(({ group, items }) => (
               <div key={group} className="mb-1.5 last:mb-0">
-                <p className="px-4 py-1.5 text-[10px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+                <p className="px-4 py-1.5 text-[10px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                   {group}
                 </p>
                 {items.map(({ cmd, idx }) => {

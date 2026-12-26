@@ -3,6 +3,8 @@ import {
   AlertTriangle,
   ChevronLeft,
   ChevronRight,
+  Eye,
+  EyeOff,
   HelpCircle,
   Pause,
   Play,
@@ -23,7 +25,7 @@ import { formatDateTime } from "../lib/format";
 import type { AlertLogItem, WebhookEndpoint } from "../types/api";
 
 const INPUT_CLASS =
-  "w-full rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#09090b] px-3 py-2 text-xs text-zinc-950 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-indigo-500/70 focus:ring-2 focus:ring-indigo-500/20 transition-colors";
+  "w-full rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#09090b] px-3 py-2 text-xs text-zinc-950 dark:text-zinc-100 placeholder:text-zinc-500 dark:placeholder:text-zinc-400/80 focus:outline-none focus:border-indigo-500/70 focus:ring-2 focus:ring-indigo-500/20 transition-colors";
 
 export function WebhooksPage() {
   const { user, departments, departmentMap, canWrite, isAdmin } = useAuth();
@@ -43,6 +45,7 @@ export function WebhooksPage() {
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const [secret, setSecret] = useState("");
+  const [showSecret, setShowSecret] = useState(false);
   const [departmentId, setDepartmentId] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -51,6 +54,7 @@ export function WebhooksPage() {
     setName("");
     setUrl("");
     setSecret("");
+    setShowSecret(false);
     setFormError(null);
     setDepartmentId(user?.department_id || departments[0]?.id || "");
     setCreateOpen(true);
@@ -362,13 +366,15 @@ export function WebhooksPage() {
         title="Novo endpoint de webhook"
         description="Receba notificações JSON assinadas via X-Folio-Signature sempre que prazos entrarem na janela de alerta."
       >
-        <form onSubmit={handleCreate} className="space-y-3.5">
+        <form onSubmit={handleCreate} autoComplete="off" className="space-y-3.5">
           <div>
-            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-200 mb-1">
               Nome
             </label>
             <input
               type="text"
+              name="webhook_endpoint_name"
+              autoComplete="off"
               required
               minLength={2}
               maxLength={150}
@@ -380,11 +386,13 @@ export function WebhooksPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-200 mb-1">
               URL de destino (HTTP/HTTPS público)
             </label>
             <input
               type="url"
+              name="webhook_target_url"
+              autoComplete="off"
               required
               value={url}
               onChange={(e) => setUrl(e.target.value)}
@@ -395,28 +403,42 @@ export function WebhooksPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="flex items-center gap-1 text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+              <label className="flex items-center gap-1 text-xs font-medium text-zinc-700 dark:text-zinc-200 mb-1">
                 <span>Segredo HMAC (opcional)</span>
                 <Tooltip content="Mínimo 8 caracteres. Assina o corpo JSON no cabeçalho X-Folio-Signature.">
                   <HelpCircle className="w-3 h-3 text-zinc-400 cursor-help" />
                 </Tooltip>
               </label>
-              <input
-                type="password"
-                minLength={8}
-                value={secret}
-                onChange={(e) => setSecret(e.target.value)}
-                placeholder="mín. 8 caracteres"
-                className={`${INPUT_CLASS} font-mono`}
-              />
+              <div className="relative">
+                <input
+                  type={showSecret ? "text" : "password"}
+                  name="webhook_hmac_secret"
+                  autoComplete="new-password"
+                  data-lpignore="true"
+                  minLength={8}
+                  value={secret}
+                  onChange={(e) => setSecret(e.target.value)}
+                  placeholder="mín. 8 caracteres"
+                  className={`${INPUT_CLASS} font-mono pr-8`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowSecret((prev) => !prev)}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors"
+                  aria-label={showSecret ? "Ocultar segredo" : "Exibir segredo"}
+                >
+                  {showSecret ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                </button>
+              </div>
             </div>
 
             {isAdmin && (
               <div>
-                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-200 mb-1">
                   Departamento
                 </label>
                 <select
+                  name="webhook_department_id"
                   value={departmentId}
                   onChange={(e) => setDepartmentId(e.target.value)}
                   required

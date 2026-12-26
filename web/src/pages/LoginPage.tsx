@@ -11,7 +11,7 @@ import { useToast } from "../contexts/ToastContext";
 type AuthTab = "login" | "register";
 
 const INPUT_CLASS =
-  "w-full rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#09090b] px-3 py-2 text-xs text-zinc-950 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-indigo-500/70 focus:ring-2 focus:ring-indigo-500/20 transition-colors";
+  "w-full rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#09090b] px-3 py-2 text-xs text-zinc-950 dark:text-zinc-100 placeholder:text-zinc-500 dark:placeholder:text-zinc-400/80 focus:outline-none focus:border-indigo-500/70 focus:ring-2 focus:ring-indigo-500/20 transition-colors";
 
 const FEATURES = [
   {
@@ -165,10 +165,12 @@ export function LoginPage() {
             </div>
 
             <SegmentedControl
-              className="w-full mb-5"
+              fullWidth
+              className="mb-5"
               value={mode}
               onChange={(next) => {
                 setMode(next);
+                setPassword("");
                 setError(null);
               }}
               options={[
@@ -180,47 +182,53 @@ export function LoginPage() {
             <form onSubmit={handleSubmit} className="space-y-4">
               {mode === "register" && (
                 <div>
-                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-200 mb-1">
                     Nome completo
                   </label>
                   <input
                     type="text"
+                    name="name"
                     required
                     minLength={2}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Ex.: Marina Costa"
+                    autoComplete="name"
                     className={INPUT_CLASS}
                   />
                 </div>
               )}
 
               <div>
-                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-200 mb-1">
                   E-mail
                 </label>
                 <input
+                  key={`email-${mode}`}
                   type="email"
+                  name={mode === "login" ? "email" : "register_email"}
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="nome@empresa.com"
-                  autoComplete="email"
+                  autoComplete={mode === "login" ? "username" : "email"}
                   className={INPUT_CLASS}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-200 mb-1">
                   Senha
                 </label>
                 <input
+                  key={`password-${mode}`}
                   type="password"
+                  name={mode === "login" ? "password" : "new_password"}
                   required
                   minLength={mode === "register" ? 8 : 1}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
+                  placeholder={mode === "register" ? "Mínimo 8 caracteres" : "••••••••"}
                   autoComplete={mode === "login" ? "current-password" : "new-password"}
                   className={INPUT_CLASS}
                 />

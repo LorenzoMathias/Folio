@@ -39,14 +39,23 @@ export interface ApiErrorBody {
   [key: string]: unknown;
 }
 
+export type ApiErrorKind = "http" | "network" | "timeout";
+
 export class ApiError extends Error {
   status: number;
+  kind: ApiErrorKind;
   body: ApiErrorBody | null;
 
-  constructor(status: number, message: string, body: ApiErrorBody | null = null) {
+  constructor(
+    status: number,
+    message: string,
+    body: ApiErrorBody | null = null,
+    kind: ApiErrorKind = "http",
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.kind = kind;
     this.body = body;
   }
 }
@@ -100,6 +109,9 @@ function buildQuery(params: Record<string, string | number | undefined | null>):
   return qs ? `?${qs}` : "";
 }
 
+const DEFAULT_TIMEOUT_MS = 30_000;
+const SEARCH_TIMEOUT_MS = 90_000;
+
 async function request<T>(
   path: string,
   options: {
@@ -107,9 +119,16 @@ async function request<T>(
     body?: unknown;
     formData?: FormData;
     auth?: boolean;
+    timeoutMs?: number;
   } = {},
 ): Promise<T> {
-  const { method = "GET", body, formData, auth = true } = options;
+  const {
+    method = "GET",
+    body,
+    formData,
+    auth = true,
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+  } = options;
   const headers: Record<string, string> = {};
 
   if (auth) {
@@ -127,15 +146,34 @@ async function request<T>(
     fetchBody = JSON.stringify(body);
   }
 
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
+
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
       method,
       headers,
       body: fetchBody,
+      signal: controller.signal,
     });
-  } catch {
-    throw new ApiError(0, "Não foi possível conectar à API. Verifique se o servidor está ativo.");
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw new ApiError(
+        0,
+        "A requisição demorou mais do que o esperado. Tente novamente em instantes.",
+        null,
+        "timeout",
+      );
+    }
+    throw new ApiError(
+      0,
+      "Não foi possível conectar à API. Verifique se o servidor está ativo.",
+      null,
+      "network",
+    );
+  } finally {
+    window.clearTimeout(timeoutId);
   }
 
   if (response.status === 204) {
@@ -156,7 +194,7 @@ async function request<T>(
     if (response.status === 401 && auth && unauthorizedHandler) {
       unauthorizedHandler();
     }
-    throw new ApiError(response.status, extractErrorMessage(response.status, parsed), parsed);
+    throw new ApiError(response.status, extractErrorMessage(response.status, parsed), parsed, "http");
   }
 
   return parsed as T;
@@ -260,6 +298,7 @@ export const api = {
   }): Promise<SearchResponse> {
     return request<SearchResponse>("/api/v1/search", {
       method: "POST",
+      timeoutMs: SEARCH_TIMEOUT_MS,
       body: {
         q: payload.q,
         mode: payload.mode ?? "hybrid",

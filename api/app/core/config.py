@@ -49,6 +49,7 @@ class Settings(BaseSettings):
     embedding_provider: Literal["fastembed", "deterministic"] = "fastembed"
     embedding_model: str = "intfloat/multilingual-e5-small"
     embedding_dimensions: int = Field(default=384, ge=1)
+    fastembed_cache_path: str | None = None
 
     chunk_target_size: int = Field(default=700, ge=100, le=8000)
     chunk_overlap: int = Field(default=100, ge=0, le=2000)

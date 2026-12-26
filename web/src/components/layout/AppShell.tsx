@@ -90,7 +90,7 @@ function ShellLayout({
             <span className="block text-sm font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
               Folio
             </span>
-            <span className="block text-[10px] font-medium text-zinc-500 dark:text-zinc-500 tracking-wide">
+            <span className="block text-[10px] font-medium text-zinc-500 dark:text-zinc-400 tracking-wide">
               Docs &amp; Contracts
             </span>
           </div>
@@ -128,7 +128,7 @@ function ShellLayout({
       {/* Navigation sections */}
       <nav aria-label="Navegação principal" className="flex-1 overflow-y-auto px-3 py-2 space-y-5">
         <div>
-          <p className="px-2.5 mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+          <p className="px-2.5 mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
             Workspace
           </p>
           <ul className="space-y-0.5">
@@ -185,7 +185,7 @@ function ShellLayout({
         </div>
 
         <div>
-          <p className="px-2.5 mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+          <p className="px-2.5 mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
             Configurações
           </p>
           <ul className="space-y-0.5">
