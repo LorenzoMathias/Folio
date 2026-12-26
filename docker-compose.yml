@@ -1,0 +1,84 @@
+name: folio
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: folio-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-folio}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-folio}
+      POSTGRES_DB: ${POSTGRES_DB:-folio}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    container_name: folio-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # As imagens oficiais `minio/minio` e `minio/mc` foram removidas do Docker Hub.
+  # Padrão: Silo (pgsty/minio), fork comunitário drop-in do MinIO que inclui `minio` e `mc`.
+  # Para usar outra imagem compatível: MINIO_IMAGE=minio/minio:latest docker compose up -d
+  minio:
+    image: ${MINIO_IMAGE:-pgsty/minio:latest}
+    container_name: folio-minio
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-folio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-folio-secret}
+    ports:
+      - "${MINIO_API_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # One-shot job: creates the default bucket (idempotent) and exits.
+  minio-init:
+    image: ${MINIO_IMAGE:-pgsty/minio:latest}
+    container_name: folio-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-folio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-folio-secret}
+      MINIO_BUCKET: ${MINIO_BUCKET:-folio-documents}
+    entrypoint: >
+      /bin/sh -c "
+      until mc alias set local http://minio:9000 $${MINIO_ROOT_USER} $${MINIO_ROOT_PASSWORD} >/dev/null 2>&1; do
+        echo 'waiting for minio...'; sleep 1;
+      done;
+      mc mb --ignore-existing local/$${MINIO_BUCKET};
+      mc anonymous set none local/$${MINIO_BUCKET};
+      echo 'bucket ready: '$${MINIO_BUCKET};
+      "
+    restart: "no"
+
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:
