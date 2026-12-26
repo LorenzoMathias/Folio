@@ -17,13 +17,14 @@ from app.api.deps import CurrentUser, QueueDep, SessionDep, StorageDep, require_
 from app.core.config import settings
 from app.models.document import DocumentStatus
 from app.models.user import User, UserRole
+from app.schemas.deadline import DeadlineCreate, DeadlineRead
 from app.schemas.document import (
     DocumentChunkPage,
     DocumentPage,
     DocumentRead,
     DownloadURLResponse,
 )
-from app.services import document_service
+from app.services import deadline_service, document_service
 from app.services.file_validation import FileTooLargeError, InvalidFileError, validate_upload
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -160,3 +161,17 @@ async def list_document_chunks(
         page=page,
         page_size=page_size,
     )
+
+
+@router.post(
+    "/{document_id}/deadlines",
+    response_model=DeadlineRead,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_document_deadline(
+    document_id: uuid.UUID,
+    payload: DeadlineCreate,
+    session: SessionDep,
+    user: CurrentUser,
+) -> DeadlineRead:
+    return await deadline_service.create_manual_deadline(session, user, document_id, payload)

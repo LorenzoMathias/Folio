@@ -122,7 +122,10 @@ async def storage(_database: None) -> StorageService:
 async def _clean_state(storage: StorageService) -> AsyncIterator[None]:
     async with SessionLocal() as session:
         await session.execute(
-            text("TRUNCATE document_chunks, documents, users, departments RESTART IDENTITY CASCADE")
+            text(
+                "TRUNCATE alert_logs, webhook_endpoints, deadlines, document_chunks, "
+                "documents, users, departments RESTART IDENTITY CASCADE"
+            )
         )
         await session.commit()
         await run_seed(session)

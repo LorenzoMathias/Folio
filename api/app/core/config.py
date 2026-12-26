@@ -51,6 +51,12 @@ class Settings(BaseSettings):
     chunk_target_size: int = Field(default=700, ge=100, le=8000)
     chunk_overlap: int = Field(default=100, ge=0, le=2000)
 
+    webhook_timeout_seconds: float = Field(default=5.0, gt=0)
+    webhook_max_retries: int = Field(default=3, ge=1, le=5)
+    webhook_retry_backoff_seconds: float = Field(default=0.5, ge=0)
+    webhook_allow_private_urls: bool = False
+    alert_cooldown_hours: int = Field(default=24, ge=1)
+
     health_check_timeout_seconds: float = 3.0
 
 

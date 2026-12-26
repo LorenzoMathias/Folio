@@ -7,9 +7,12 @@ import logging
 import uuid
 from typing import Any
 
+from arq import cron
+
 from app.core.config import settings
-from app.core.db import engine
+from app.core.db import SessionLocal, engine
 from app.core.logging import configure_logging
+from app.services.alert_service import check_and_dispatch_alerts
 from app.services.embeddings import EmbeddingProvider, get_embedding_provider
 from app.services.ingestion_service import run_document_ingestion
 from app.services.queue import get_redis_settings
@@ -43,8 +46,15 @@ async def process_document(ctx: dict[str, Any], document_id: str | uuid.UUID) ->
     return await run_document_ingestion(doc_uuid, storage=storage, embedder=embedder)
 
 
+async def check_deadline_alerts(_: dict[str, Any]) -> dict[str, int]:
+    async with SessionLocal() as session:
+        result = await check_and_dispatch_alerts(session)
+        return result.model_dump()
+
+
 class WorkerSettings:
     functions = [process_document]  # noqa: RUF012
+    cron_jobs = [cron(check_deadline_alerts, minute=0)]  # noqa: RUF012
     on_startup = startup
     on_shutdown = shutdown
     redis_settings = get_redis_settings()

@@ -5,13 +5,19 @@ import re
 import time
 import uuid
 
-from sqlalchemy import delete, update
+from sqlalchemy import delete, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.db import SessionLocal
+from app.models.deadline import Deadline, DeadlineReviewStatus, DeadlineSource
 from app.models.document import Document, DocumentStatus
 from app.models.document_chunk import DocumentChunk
-from app.services.chunker import chunk_pages
+from app.services.chunker import TextChunk, chunk_pages
+from app.services.deadline_extractor import (
+    ExtractedDeadlineCandidate,
+    extract_deadlines_from_pages,
+)
 from app.services.embeddings import EmbeddingProvider, get_embedding_provider
 from app.services.extractor import ExtractionError, extract_pages_with_metadata
 from app.services.storage import StorageService, get_storage
@@ -32,6 +38,80 @@ def sanitize_error_message(exc: BaseException) -> str:
     sanitized = _SENSITIVE_URI_RE.sub("[redacted-uri]", raw)
     sanitized = re.sub(r"\s+", " ", sanitized).strip()
     return sanitized[:MAX_ERROR_LENGTH] or "document processing failed"
+
+
+async def _persist_indexed_document(
+    session: AsyncSession,
+    document_id: uuid.UUID,
+    *,
+    text_chunks: list[TextChunk],
+    vectors: list[list[float]],
+    deadline_candidates: list[ExtractedDeadlineCandidate],
+    total_pages: int,
+    elapsed_ms: int,
+) -> int | None:
+    doc = await session.get(Document, document_id)
+    if doc is None:
+        return None
+
+    await session.execute(delete(DocumentChunk).where(DocumentChunk.document_id == document_id))
+    await session.execute(
+        delete(Deadline).where(
+            Deadline.document_id == document_id,
+            Deadline.source == DeadlineSource.EXTRACTED,
+            Deadline.review_status == DeadlineReviewStatus.PENDING_REVIEW,
+        )
+    )
+    await session.flush()
+
+    preserved_rows = (
+        await session.execute(
+            select(Deadline.due_date, Deadline.category).where(Deadline.document_id == document_id)
+        )
+    ).all()
+    preserved_keys = {(row.due_date, row.category) for row in preserved_rows}
+
+    session.add_all(
+        [
+            DocumentChunk(
+                document_id=document_id,
+                chunk_index=tc.chunk_index,
+                page_number=tc.page_number,
+                content=tc.content,
+                embedding=vec,
+            )
+            for tc, vec in zip(text_chunks, vectors, strict=True)
+        ]
+    )
+
+    new_deadlines = [
+        Deadline(
+            document_id=document_id,
+            department_id=doc.department_id,
+            title=cand.title[:255],
+            category=cand.category,
+            due_date=cand.due_date,
+            notify_days_before=cand.notify_days_before,
+            amount_cents=cand.amount_cents,
+            currency=cand.currency,
+            source=DeadlineSource.EXTRACTED,
+            review_status=DeadlineReviewStatus.PENDING_REVIEW,
+            source_page=cand.source_page,
+            source_excerpt=cand.source_excerpt,
+        )
+        for cand in deadline_candidates
+        if (cand.due_date, cand.category) not in preserved_keys
+    ]
+    if new_deadlines:
+        session.add_all(new_deadlines)
+
+    doc.status = DocumentStatus.INDEXED
+    doc.page_count = total_pages
+    doc.chunk_count = len(text_chunks)
+    doc.processing_ms = elapsed_ms
+    doc.error_message = None
+    await session.commit()
+    return len(new_deadlines)
 
 
 async def run_document_ingestion(
@@ -80,43 +160,27 @@ async def run_document_ingestion(
         if not text_chunks:
             raise ExtractionError("no text chunks generated from document")
 
-        # 4. Gera embeddings em lote
+        # 4. Gera embeddings em lote e extrai candidatos a prazos contratuais
         vectors = await embedding_svc.embed_documents([c.content for c in text_chunks])
         if len(vectors) != len(text_chunks):
             raise RuntimeError("embedding count mismatch")
 
+        deadline_candidates = extract_deadlines_from_pages(extracted.pages)
         elapsed_ms = max(round((time.perf_counter() - started) * 1000), 0)
 
-        # 5. Substitui chunks e marca status = indexed em transação atômica
+        # 5. Substitui chunks + prazos pendentes extraídos e marca indexed atomicamente
         async with SessionLocal() as session:
-            doc = await session.get(Document, document_id)
-            if doc is None:
+            inserted_deadlines = await _persist_indexed_document(
+                session,
+                document_id,
+                text_chunks=text_chunks,
+                vectors=vectors,
+                deadline_candidates=deadline_candidates,
+                total_pages=extracted.total_pages,
+                elapsed_ms=elapsed_ms,
+            )
+            if inserted_deadlines is None:
                 return False
-
-            await session.execute(
-                delete(DocumentChunk).where(DocumentChunk.document_id == document_id)
-            )
-            await session.flush()
-
-            session.add_all(
-                [
-                    DocumentChunk(
-                        document_id=document_id,
-                        chunk_index=tc.chunk_index,
-                        page_number=tc.page_number,
-                        content=tc.content,
-                        embedding=vec,
-                    )
-                    for tc, vec in zip(text_chunks, vectors, strict=True)
-                ]
-            )
-
-            doc.status = DocumentStatus.INDEXED
-            doc.page_count = extracted.total_pages
-            doc.chunk_count = len(text_chunks)
-            doc.processing_ms = elapsed_ms
-            doc.error_message = None
-            await session.commit()
 
         logger.info(
             "document indexed",
@@ -124,6 +188,7 @@ async def run_document_ingestion(
                 "document_id": str(document_id),
                 "page_count": extracted.total_pages,
                 "chunk_count": len(text_chunks),
+                "deadlines_extracted": inserted_deadlines,
                 "processing_ms": elapsed_ms,
             },
         )
