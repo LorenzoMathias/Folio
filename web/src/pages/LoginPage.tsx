@@ -84,11 +84,15 @@ export function LoginPage() {
           }}
         />
 
-        <div className="relative z-10 flex items-center gap-3">
-          <FolioLogo className="w-8 h-8" />
-          <div className="leading-tight">
-            <span className="block text-sm font-semibold tracking-tight text-white">Folio</span>
-            <span className="block text-[11px] text-zinc-400">Docs &amp; Contracts</span>
+        <div className="relative z-10 flex items-center gap-3.5">
+          <div className="rounded-xl p-0.5 ring-1 ring-white/15 bg-white/[0.04] shadow-lg shadow-indigo-500/15">
+            <FolioLogo className="w-10 h-10" />
+          </div>
+          <div className="leading-none">
+            <span className="block text-xl font-semibold tracking-tight text-white">Folio</span>
+            <span className="block mt-1 text-xs font-medium text-zinc-300 tracking-wide">
+              Docs &amp; Contracts
+            </span>
           </div>
         </div>
 
@@ -127,42 +131,33 @@ export function LoginPage() {
       <section className="lg:col-span-6 xl:col-span-5 flex flex-col justify-between p-6 sm:p-10">
         <div className="flex items-center justify-between lg:justify-end">
           <div className="flex lg:hidden items-center gap-2.5">
-            <FolioLogo className="w-7 h-7" />
-            <span className="text-sm font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
-              Folio
-            </span>
+            <FolioLogo className="w-8 h-8" />
+            <div className="leading-none">
+              <span className="block text-base font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
+                Folio
+              </span>
+              <span className="block mt-0.5 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                Docs &amp; Contracts
+              </span>
+            </div>
           </div>
 
           <button
             type="button"
             onClick={toggleTheme}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] px-2.5 py-1.5 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors"
-            aria-label="Alternar tema"
+            aria-label={theme === "dark" ? "Alternar para tema claro" : "Alternar para tema escuro"}
+            title={theme === "dark" ? "Alternar para tema claro" : "Alternar para tema escuro"}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors"
           >
-            {theme === "dark" ? (
-              <>
-                <Sun className="w-3.5 h-3.5" /> Claro
-              </>
-            ) : (
-              <>
-                <Moon className="w-3.5 h-3.5" /> Escuro
-              </>
-            )}
+            {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
         </div>
 
         <div className="w-full max-w-[380px] mx-auto my-10">
           <div className="rounded-xl border border-zinc-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] p-6 sm:p-7 shadow-sm">
-            <div className="mb-5">
-              <h2 className="text-lg font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
-                {mode === "login" ? "Entrar no Folio" : "Criar sua conta"}
-              </h2>
-              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                {mode === "login"
-                  ? "Use suas credenciais corporativas para acessar o workspace."
-                  : "Cadastre-se para consultar contratos e vencimentos do seu departamento."}
-              </p>
-            </div>
+            <h2 className="text-center text-lg font-semibold tracking-tight text-zinc-950 dark:text-zinc-50 mb-5">
+              {mode === "login" ? "Entrar no Folio" : "Criar sua conta"}
+            </h2>
 
             <SegmentedControl
               fullWidth
