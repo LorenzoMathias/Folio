@@ -10,6 +10,8 @@ import type { DocumentItem } from "../../types/api";
 import { Modal } from "../ui/Modal";
 
 const ACCEPTED_EXTENSIONS = ".pdf,.docx,.md,.markdown";
+const INPUT_CLASS =
+  "w-full rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#09090b] px-3 py-2 text-xs text-zinc-950 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-indigo-500/70 focus:ring-2 focus:ring-indigo-500/20 transition-colors";
 
 export function UploadDocumentModal({
   open,
@@ -87,7 +89,7 @@ export function UploadDocumentModal({
         department_id: isAdmin ? departmentId : undefined,
         tags,
       });
-      notify("Documento enviado e enfileirado para processamento.", "success");
+      notify("Documento enviado e colocado na fila de processamento.", "success");
       onUploaded?.(doc);
       onClose();
     } catch (err) {
@@ -97,7 +99,7 @@ export function UploadDocumentModal({
             ? err.body.existing_document_id
             : null;
         setConflictDocId(existingId);
-        setError("Um documento idêntico (mesmo SHA-256) já existe neste departamento.");
+        setError("Um arquivo idêntico já foi enviado para este departamento.");
       } else {
         setError(err instanceof Error ? err.message : "Falha ao enviar documento.");
       }
@@ -111,7 +113,7 @@ export function UploadDocumentModal({
       open={open}
       onClose={onClose}
       title="Enviar documento"
-      description="Aceita PDF, DOCX ou Markdown (.md) de até 20 MB. A indexação ocorre de forma assíncrona."
+      description="Envie contratos em PDF, DOCX ou Markdown (até 20 MB). A leitura e extração de prazos ocorrem automaticamente."
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div
@@ -124,8 +126,8 @@ export function UploadDocumentModal({
           onClick={() => fileInputRef.current?.click()}
           className={`cursor-pointer rounded-xl border border-dashed p-6 text-center transition-colors ${
             dragging
-              ? "border-zinc-900 dark:border-zinc-200 bg-zinc-100/70 dark:bg-surface-elevated"
-              : "border-zinc-300 dark:border-white/[0.12] hover:border-zinc-400 dark:hover:border-white/[0.22] bg-zinc-50/70 dark:bg-[#101013]"
+              ? "border-indigo-500 bg-indigo-500/5"
+              : "border-zinc-300 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-600 bg-zinc-50 dark:bg-[#09090b]"
           }`}
         >
           <input
@@ -137,12 +139,12 @@ export function UploadDocumentModal({
           />
           {file ? (
             <div className="flex items-center justify-between gap-3 text-left">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-surface-dark p-2">
-                  <FileText className="w-4 h-4 text-zinc-600 dark:text-zinc-300" />
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] p-2">
+                  <FileText className="w-4 h-4 text-indigo-500" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs font-medium text-zinc-900 dark:text-zinc-100 truncate">
+                  <p className="text-xs font-medium text-zinc-950 dark:text-zinc-100 truncate">
                     {file.name}
                   </p>
                   <p className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
@@ -157,7 +159,7 @@ export function UploadDocumentModal({
                   setFile(null);
                   if (fileInputRef.current) fileInputRef.current.value = "";
                 }}
-                className="rounded-lg p-1 text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200"
+                className="rounded-lg p-1 text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
                 aria-label="Remover arquivo"
               >
                 <X className="w-4 h-4" />
@@ -170,7 +172,7 @@ export function UploadDocumentModal({
                 Arraste um arquivo aqui ou clique para selecionar
               </p>
               <p className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
-                PDF · DOCX · MD (máx. 20 MB)
+                PDF · DOCX · MD · máx. 20 MB
               </p>
             </div>
           )}
@@ -187,7 +189,7 @@ export function UploadDocumentModal({
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Ex.: Contrato Master de Serviços 2026"
               maxLength={255}
-              className="w-full rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#101013] px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-1 focus:ring-zinc-400 dark:focus:ring-zinc-600"
+              className={INPUT_CLASS}
             />
           </div>
 
@@ -201,7 +203,7 @@ export function UploadDocumentModal({
                 value={tagsRaw}
                 onChange={(e) => setTagsRaw(e.target.value)}
                 placeholder="contratos, fornecedores, 2026"
-                className="w-full rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#101013] px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-1 focus:ring-zinc-400 dark:focus:ring-zinc-600"
+                className={INPUT_CLASS}
               />
             </div>
 
@@ -214,7 +216,7 @@ export function UploadDocumentModal({
                   value={departmentId}
                   onChange={(e) => setDepartmentId(e.target.value)}
                   required
-                  className="w-full rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#101013] px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-zinc-400 dark:focus:ring-zinc-600"
+                  className={INPUT_CLASS}
                 >
                   {departments.map((dept) => (
                     <option key={dept.id} value={dept.id}>
@@ -228,7 +230,7 @@ export function UploadDocumentModal({
         </div>
 
         {error && (
-          <div className="rounded-xl border border-rose-500/25 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2">
+          <div className="rounded-lg border border-rose-500/25 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
             <div className="space-y-1">
               <p>{error}</p>
@@ -236,7 +238,7 @@ export function UploadDocumentModal({
                 <Link
                   to={`/documents/${conflictDocId}`}
                   onClick={onClose}
-                  className="inline-flex items-center font-medium underline underline-offset-2 hover:opacity-80"
+                  className="inline-flex items-center font-medium text-indigo-600 dark:text-indigo-400 underline underline-offset-2 hover:opacity-80"
                 >
                   Abrir documento existente →
                 </Link>
@@ -245,18 +247,18 @@ export function UploadDocumentModal({
           </div>
         )}
 
-        <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-200 dark:border-white/[0.06]">
+        <div className="flex items-center justify-end gap-2 pt-3 border-t border-zinc-200 dark:border-zinc-800/80">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-zinc-200 dark:border-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-surface-elevated transition-colors"
+            className="rounded-lg border border-zinc-200 dark:border-zinc-800 px-3.5 py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
           >
             Cancelar
           </button>
           <button
             type="submit"
             disabled={submitting || !file}
-            className="rounded-lg bg-zinc-900 dark:bg-zinc-100 px-3.5 py-1.5 text-xs font-medium text-white dark:text-zinc-950 hover:bg-zinc-800 dark:hover:bg-white disabled:opacity-40 transition-colors"
+            className="rounded-lg bg-zinc-950 text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200 px-4 py-1.5 text-xs font-medium disabled:opacity-40 transition-colors"
           >
             {submitting ? "Enviando..." : "Enviar documento"}
           </button>

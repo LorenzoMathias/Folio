@@ -8,6 +8,8 @@ import type { DeadlineCategory, DeadlineItem, DocumentItem } from "../../types/a
 import { Modal } from "../ui/Modal";
 
 const CATEGORIES: DeadlineCategory[] = ["expiration", "renewal", "notice", "payment", "other"];
+const INPUT_CLASS =
+  "w-full rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#09090b] px-3 py-2 text-xs text-zinc-950 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-indigo-500/70 focus:ring-2 focus:ring-indigo-500/20 transition-colors";
 
 function parseDecimalToCents(raw: string): number | null {
   const cleaned = raw.trim().replace(/\s+/g, "");
@@ -132,11 +134,11 @@ export function CreateDeadlineModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Criar prazo manual"
+      title="Novo prazo manual"
       description={
         fixedDocumentTitle
           ? `Vinculado ao documento "${fixedDocumentTitle}".`
-          : "Prazos manuais já entram com status confirmado e participam dos alertas automáticos."
+          : "Prazos manuais já entram confirmados e participam automaticamente dos alertas."
       }
     >
       <form onSubmit={handleSubmit} className="space-y-3.5">
@@ -150,7 +152,7 @@ export function CreateDeadlineModal({
               onChange={(e) => setDocumentId(e.target.value)}
               disabled={loadingDocs || documents.length === 0}
               required
-              className="w-full rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#101013] px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-zinc-400 dark:focus:ring-zinc-600"
+              className={INPUT_CLASS}
             >
               {documents.length === 0 ? (
                 <option value="">
@@ -179,7 +181,7 @@ export function CreateDeadlineModal({
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Ex.: Renovação automática do contrato"
-            className="w-full rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#101013] px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-1 focus:ring-zinc-400 dark:focus:ring-zinc-600"
+            className={INPUT_CLASS}
           />
         </div>
 
@@ -191,7 +193,7 @@ export function CreateDeadlineModal({
             <select
               value={category}
               onChange={(e) => setCategory(e.target.value as DeadlineCategory)}
-              className="w-full rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#101013] px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-zinc-400 dark:focus:ring-zinc-600"
+              className={INPUT_CLASS}
             >
               {CATEGORIES.map((cat) => (
                 <option key={cat} value={cat}>
@@ -210,7 +212,7 @@ export function CreateDeadlineModal({
               required
               value={dueDate}
               onChange={(e) => setDueDate(e.target.value)}
-              className="w-full rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#101013] px-3 py-2 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-zinc-400 dark:focus:ring-zinc-600"
+              className={`${INPUT_CLASS} font-mono`}
             />
           </div>
         </div>
@@ -226,7 +228,7 @@ export function CreateDeadlineModal({
               max={365}
               value={notifyDays}
               onChange={(e) => setNotifyDays(e.target.value)}
-              className="w-full rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#101013] px-3 py-2 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-zinc-400 dark:focus:ring-zinc-600"
+              className={`${INPUT_CLASS} font-mono`}
             />
           </div>
 
@@ -239,7 +241,7 @@ export function CreateDeadlineModal({
               value={amountRaw}
               onChange={(e) => setAmountRaw(e.target.value)}
               placeholder="15000,00"
-              className="w-full rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#101013] px-3 py-2 text-xs font-mono text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-1 focus:ring-zinc-400 dark:focus:ring-zinc-600"
+              className={`${INPUT_CLASS} font-mono`}
             />
           </div>
 
@@ -251,7 +253,7 @@ export function CreateDeadlineModal({
               <select
                 value={currency}
                 onChange={(e) => setCurrency(e.target.value)}
-                className="w-20 rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#101013] px-2 py-2 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-zinc-400 dark:focus:ring-zinc-600"
+                className="w-20 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#09090b] px-2 py-2 text-xs font-mono text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-indigo-500/70 focus:ring-2 focus:ring-indigo-500/20"
               >
                 <option value="BRL">BRL</option>
                 <option value="USD">USD</option>
@@ -263,31 +265,31 @@ export function CreateDeadlineModal({
                 value={sourcePage}
                 onChange={(e) => setSourcePage(e.target.value)}
                 placeholder="Pág."
-                className="w-full rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#101013] px-2.5 py-2 text-xs font-mono text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-1 focus:ring-zinc-400 dark:focus:ring-zinc-600"
+                className={`${INPUT_CLASS} font-mono px-2.5`}
               />
             </div>
           </div>
         </div>
 
         {error && (
-          <div className="rounded-xl border border-rose-500/25 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
+          <div className="rounded-lg border border-rose-500/25 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
           </div>
         )}
 
-        <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-200 dark:border-white/[0.06]">
+        <div className="flex items-center justify-end gap-2 pt-3 border-t border-zinc-200 dark:border-zinc-800/80">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-zinc-200 dark:border-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-surface-elevated transition-colors"
+            className="rounded-lg border border-zinc-200 dark:border-zinc-800 px-3.5 py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
           >
             Cancelar
           </button>
           <button
             type="submit"
             disabled={submitting || (!fixedDocumentId && !documentId)}
-            className="rounded-lg bg-zinc-900 dark:bg-zinc-100 px-3.5 py-1.5 text-xs font-medium text-white dark:text-zinc-950 hover:bg-zinc-800 dark:hover:bg-white disabled:opacity-40 transition-colors"
+            className="rounded-lg bg-zinc-950 text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200 px-4 py-1.5 text-xs font-medium disabled:opacity-40 transition-colors"
           >
             {submitting ? "Salvando..." : "Criar prazo"}
           </button>

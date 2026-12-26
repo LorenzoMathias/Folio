@@ -75,7 +75,10 @@ export function CommandPalette({
 
   if (!open) return null;
 
-  const grouped: Array<{ group: PaletteCommand["group"]; items: Array<{ cmd: PaletteCommand; idx: number }> }> = [];
+  const grouped: Array<{
+    group: PaletteCommand["group"];
+    items: Array<{ cmd: PaletteCommand; idx: number }>;
+  }> = [];
   filtered.forEach((cmd, idx) => {
     let bucket = grouped.find((g) => g.group === cmd.group);
     if (!bucket) {
@@ -87,7 +90,7 @@ export function CommandPalette({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[14vh] px-4 bg-black/50 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-[14vh] px-4 bg-black/60 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label="Paleta de comandos"
@@ -95,8 +98,8 @@ export function CommandPalette({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-lg rounded-2xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-surface-dark shadow-2xl overflow-hidden">
-        <div className="flex items-center gap-2.5 px-4 py-3 border-b border-zinc-200 dark:border-white/[0.08]">
+      <div className="w-full max-w-lg rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] shadow-2xl overflow-hidden">
+        <div className="flex items-center gap-2.5 px-4 py-3 border-b border-zinc-200 dark:border-zinc-800/80">
           <Search className="w-4 h-4 text-zinc-400 shrink-0" />
           <input
             ref={inputRef}
@@ -104,22 +107,22 @@ export function CommandPalette({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Ir para página ou executar ação..."
-            className="w-full bg-transparent text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none"
+            className="w-full bg-transparent text-sm text-zinc-950 dark:text-zinc-50 placeholder:text-zinc-400 focus:outline-none"
           />
-          <kbd className="rounded border border-zinc-200 dark:border-white/[0.1] bg-zinc-100 dark:bg-[#101013] px-1.5 py-0.5 text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
+          <kbd className="rounded border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-900 px-1.5 py-0.5 text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
             ESC
           </kbd>
         </div>
 
-        <div className="max-h-80 overflow-y-auto py-2">
+        <div className="max-h-80 overflow-y-auto py-1.5">
           {filtered.length === 0 ? (
             <p className="px-4 py-8 text-center text-xs text-zinc-500 dark:text-zinc-400">
               Nenhum comando encontrado para &ldquo;{query}&rdquo;.
             </p>
           ) : (
             grouped.map(({ group, items }) => (
-              <div key={group} className="mb-2 last:mb-0">
-                <p className="px-4 py-1 text-[10px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+              <div key={group} className="mb-1.5 last:mb-0">
+                <p className="px-4 py-1.5 text-[10px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
                   {group}
                 </p>
                 {items.map(({ cmd, idx }) => {
@@ -135,17 +138,25 @@ export function CommandPalette({
                       }}
                       className={`w-full flex items-center justify-between gap-3 px-4 py-2 text-left text-xs transition-colors ${
                         active
-                          ? "bg-zinc-100 dark:bg-surface-elevated text-zinc-950 dark:text-zinc-50"
+                          ? "bg-zinc-100 dark:bg-zinc-800/80 text-zinc-950 dark:text-zinc-50"
                           : "text-zinc-700 dark:text-zinc-300"
                       }`}
                     >
                       <span className="flex items-center gap-2.5 min-w-0">
-                        <span className="text-zinc-400 dark:text-zinc-500 shrink-0">{cmd.icon}</span>
+                        <span
+                          className={`shrink-0 ${
+                            active
+                              ? "text-indigo-600 dark:text-indigo-400"
+                              : "text-zinc-400 dark:text-zinc-500"
+                          }`}
+                        >
+                          {cmd.icon}
+                        </span>
                         <span className="truncate font-medium">{cmd.label}</span>
                       </span>
                       <span className="flex items-center gap-2 shrink-0">
                         {cmd.hint && (
-                          <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
+                          <span className="text-[11px] font-mono text-zinc-400 dark:text-zinc-500">
                             {cmd.hint}
                           </span>
                         )}
@@ -159,7 +170,7 @@ export function CommandPalette({
           )}
         </div>
 
-        <div className="flex items-center justify-between px-4 py-2 border-t border-zinc-200 dark:border-white/[0.06] bg-zinc-50/70 dark:bg-[#101013] text-[10px] text-zinc-500 dark:text-zinc-400 font-mono">
+        <div className="flex items-center justify-between px-4 py-2 border-t border-zinc-200 dark:border-zinc-800/80 bg-zinc-50 dark:bg-[#0c0c0f] text-[10px] text-zinc-500 dark:text-zinc-400 font-mono">
           <span>↑↓ navegar · ↵ selecionar</span>
           <span>Ctrl+K / Shift+K</span>
         </div>

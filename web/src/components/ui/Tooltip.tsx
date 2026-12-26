@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** Tooltip de ajuda minimalista que abre exclusivamente no hover. */
+/** Tooltip discreto exibido apenas no hover. */
 export function Tooltip({
   content,
   children,
@@ -20,7 +20,7 @@ export function Tooltip({
       {children}
       <span
         role="tooltip"
-        className={`pointer-events-none absolute z-40 w-max max-w-[240px] rounded-lg border border-zinc-200 dark:border-white/[0.1] bg-zinc-900 dark:bg-surface-elevated px-2.5 py-1.5 text-[11px] leading-snug text-zinc-100 shadow-lg opacity-0 transition-opacity duration-150 group-hover:opacity-100 ${posClasses}`}
+        className={`pointer-events-none absolute z-50 w-max max-w-[260px] rounded-md border border-zinc-700/80 bg-zinc-900 px-2.5 py-1.5 text-[11px] leading-snug text-zinc-100 shadow-lg opacity-0 transition-opacity duration-150 group-hover:opacity-100 ${posClasses}`}
       >
         {content}
       </span>

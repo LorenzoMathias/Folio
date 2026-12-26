@@ -43,7 +43,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className="pointer-events-auto flex items-start gap-2.5 rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-surface-dark px-3.5 py-2.5 shadow-lg text-xs text-zinc-800 dark:text-zinc-200"
+            className="pointer-events-auto flex items-start gap-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] px-3.5 py-2.5 shadow-xl text-xs text-zinc-800 dark:text-zinc-200"
           >
             {toast.kind === "success" && (
               <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />

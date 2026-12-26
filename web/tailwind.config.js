@@ -6,12 +6,16 @@ export default {
     extend: {
       colors: {
         canvas: {
-          dark: "#0d0d0f",
-          light: "#f8f8fa",
+          dark: "#09090b",
+          light: "#fafafa",
+        },
+        sidebar: {
+          dark: "#0c0c0f",
+          light: "#f4f4f5",
         },
         surface: {
-          dark: "#151518",
-          elevated: "#1c1c21",
+          dark: "#111114",
+          elevated: "#18181c",
         },
       },
       fontFamily: {

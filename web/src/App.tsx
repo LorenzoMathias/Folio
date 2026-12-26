@@ -19,8 +19,8 @@ function RequireAuth({ children }: { children: ReactNode }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-canvas-light dark:bg-canvas-dark flex items-center justify-center text-xs font-mono text-zinc-500">
-        Carregando sessão...
+      <div className="min-h-screen bg-[#fafafa] dark:bg-[#09090b] flex items-center justify-center text-xs font-mono text-zinc-500">
+        Carregando workspace...
       </div>
     );
   }

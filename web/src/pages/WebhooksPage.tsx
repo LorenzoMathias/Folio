@@ -17,12 +17,17 @@ import { Modal } from "../components/ui/Modal";
 import { Tooltip } from "../components/ui/Tooltip";
 import { useAuth } from "../contexts/AuthContext";
 import { useToast } from "../contexts/ToastContext";
+import { useWorkspace } from "../contexts/WorkspaceContext";
 import { api } from "../lib/api";
 import { formatDateTime } from "../lib/format";
 import type { AlertLogItem, WebhookEndpoint } from "../types/api";
 
+const INPUT_CLASS =
+  "w-full rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#09090b] px-3 py-2 text-xs text-zinc-950 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-indigo-500/70 focus:ring-2 focus:ring-indigo-500/20 transition-colors";
+
 export function WebhooksPage() {
   const { user, departments, departmentMap, canWrite, isAdmin } = useAuth();
+  const { setTopbar } = useWorkspace();
   const { notify } = useToast();
 
   const [webhooks, setWebhooks] = useState<WebhookEndpoint[]>([]);
@@ -41,6 +46,31 @@ export function WebhooksPage() {
   const [departmentId, setDepartmentId] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  const openCreateModal = useCallback(() => {
+    setName("");
+    setUrl("");
+    setSecret("");
+    setFormError(null);
+    setDepartmentId(user?.department_id || departments[0]?.id || "");
+    setCreateOpen(true);
+  }, [departments, user?.department_id]);
+
+  useEffect(() => {
+    setTopbar({
+      title: "Webhooks & Alertas",
+      actions: canWrite ? (
+        <button
+          type="button"
+          onClick={openCreateModal}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-950 text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200 px-3.5 py-1.5 text-xs font-medium transition-colors"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span>Novo webhook</span>
+        </button>
+      ) : undefined,
+    });
+  }, [canWrite, openCreateModal, setTopbar]);
 
   const loadWebhooks = useCallback(async () => {
     if (!canWrite) {
@@ -79,15 +109,6 @@ export function WebhooksPage() {
   useEffect(() => {
     void loadAlerts();
   }, [loadAlerts]);
-
-  const openCreateModal = () => {
-    setName("");
-    setUrl("");
-    setSecret("");
-    setFormError(null);
-    setDepartmentId(user?.department_id || departments[0]?.id || "");
-    setCreateOpen(true);
-  };
 
   const handleCreate = async (event: FormEvent) => {
     event.preventDefault();
@@ -133,27 +154,10 @@ export function WebhooksPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
-            Webhooks & Alertas
-          </h1>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Endpoints HTTP com proteção anti-SSRF, assinatura HMAC-SHA256 e histórico de entregas.
-          </p>
-        </div>
-
-        {canWrite && (
-          <button
-            type="button"
-            onClick={openCreateModal}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 dark:bg-zinc-100 px-3.5 py-2 text-xs font-medium text-white dark:text-zinc-950 hover:bg-zinc-800 dark:hover:bg-white transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Novo webhook</span>
-          </button>
-        )}
-      </div>
+      <p className="text-xs text-zinc-500 dark:text-zinc-400">
+        Integre notificações automáticas de vencimentos a sistemas externos com validação de
+        segurança e assinatura digital.
+      </p>
 
       {/* Gestão de endpoints */}
       <section className="space-y-3">
@@ -161,48 +165,48 @@ export function WebhooksPage() {
           <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
             Endpoints configurados
           </h2>
-          <Tooltip content="URLs são validadas contra SSRF (apenas HTTP/HTTPS públicos, bloqueando IPs privados e localhost).">
+          <Tooltip content="Apenas URLs públicas HTTP/HTTPS são aceitas; endereços locais e redes privadas são bloqueados automaticamente.">
             <HelpCircle className="w-3.5 h-3.5 text-zinc-400 cursor-help" />
           </Tooltip>
         </div>
 
         {!canWrite ? (
-          <div className="rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-surface-dark p-4 text-xs text-zinc-500 dark:text-zinc-400">
-            A configuração de webhooks é restrita a usuários com papel <strong>Editor</strong> ou{" "}
-            <strong>Admin</strong>. Abaixo você pode acompanhar o histórico de alertas do seu
+          <div className="rounded-xl border border-zinc-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] p-4 text-xs text-zinc-500 dark:text-zinc-400">
+            A gestão de endpoints é restrita a perfis <strong>Editor</strong> e{" "}
+            <strong>Admin</strong>. Abaixo você acompanha o histórico de entregas do seu
             departamento.
           </div>
         ) : loadingHooks ? (
-          <div className="h-24 rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-surface-dark animate-pulse" />
+          <div className="h-28 rounded-xl border border-zinc-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] animate-pulse" />
         ) : webhooks.length === 0 ? (
-          <div className="rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-surface-dark p-8 text-center">
+          <div className="rounded-xl border border-zinc-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] p-10 text-center">
             <Webhook className="w-5 h-5 text-zinc-400 mx-auto mb-2" />
             <p className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
               Nenhum webhook configurado.
             </p>
-            <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-              Cadastre um endpoint para receber notificações de prazos vencendo ou vencidos.
+            <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+              Cadastre um endpoint para receber avisos automáticos de vencimento.
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             {webhooks.map((hook) => (
               <article
                 key={hook.id}
-                className="rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-surface-dark p-4 flex flex-col justify-between gap-3"
+                className="rounded-xl border border-zinc-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] hover:border-zinc-300 dark:hover:border-zinc-700 p-4 transition-colors flex flex-col justify-between gap-3.5"
               >
                 <div className="space-y-1.5">
                   <div className="flex items-start justify-between gap-2">
-                    <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                    <h3 className="text-sm font-semibold text-zinc-950 dark:text-zinc-100 truncate">
                       {hook.name}
                     </h3>
                     <div className="flex items-center gap-1.5 shrink-0">
                       {hook.has_secret && (
-                        <Badge tone="blue">
+                        <Badge tone="indigo">
                           <ShieldCheck className="w-3 h-3" /> HMAC ativo
                         </Badge>
                       )}
-                      <Badge tone={hook.is_active ? "green" : "neutral"}>
+                      <Badge tone={hook.is_active ? "green" : "neutral"} dot>
                         {hook.is_active ? "Ativo" : "Pausado"}
                       </Badge>
                     </div>
@@ -212,15 +216,15 @@ export function WebhooksPage() {
                   </p>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 pt-2 border-t border-zinc-100 dark:border-white/[0.05]">
-                  <span className="text-[11px] font-mono text-zinc-400">
+                <div className="flex items-center justify-between gap-2 pt-3 border-t border-zinc-100 dark:border-zinc-800/70">
+                  <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
                     {departmentMap[hook.department_id]?.name || "Departamento"}
                   </span>
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => handleToggleActive(hook)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 dark:border-white/[0.08] px-2.5 py-1 text-[11px] font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-surface-elevated transition-colors"
+                      className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 dark:border-zinc-800 px-2.5 py-1 text-[11px] font-medium text-zinc-700 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 transition-colors"
                     >
                       {hook.is_active ? (
                         <>
@@ -252,23 +256,24 @@ export function WebhooksPage() {
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-            Histórico de envios ({alertsTotal})
+            Histórico de envios{" "}
+            <span className="font-mono tabular-nums text-zinc-400">({alertsTotal})</span>
           </h2>
         </div>
 
-        <div className="rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-surface-dark overflow-hidden">
+        <div className="rounded-xl border border-zinc-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="border-b border-zinc-200 dark:border-white/[0.06] bg-zinc-50/70 dark:bg-[#101013] text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
-                  <th className="px-4 py-2.5 font-medium">Data</th>
-                  <th className="px-4 py-2.5 font-medium">Evento</th>
-                  <th className="px-4 py-2.5 font-medium">Status</th>
-                  <th className="px-4 py-2.5 font-medium">HTTP</th>
-                  <th className="px-4 py-2.5 font-medium">Departamento / Detalhe</th>
+                <tr className="border-b border-zinc-200 dark:border-zinc-800/80 bg-zinc-50/80 dark:bg-[#0c0c0f] text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                  <th className="px-4 py-2.5">Data</th>
+                  <th className="px-4 py-2.5">Tipo</th>
+                  <th className="px-4 py-2.5">Status</th>
+                  <th className="px-4 py-2.5">HTTP</th>
+                  <th className="px-4 py-2.5">Departamento / Detalhe</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-200/70 dark:divide-white/[0.05]">
+              <tbody className="divide-y divide-zinc-200/70 dark:divide-zinc-800/70">
                 {loadingAlerts ? (
                   <tr>
                     <td colSpan={5} className="px-4 py-6 text-center text-zinc-500">
@@ -277,7 +282,10 @@ export function WebhooksPage() {
                   </tr>
                 ) : alerts.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-zinc-500 dark:text-zinc-400">
+                    <td
+                      colSpan={5}
+                      className="px-4 py-10 text-center text-zinc-500 dark:text-zinc-400"
+                    >
                       Nenhum alerta enviado até o momento.
                     </td>
                   </tr>
@@ -285,28 +293,30 @@ export function WebhooksPage() {
                   alerts.map((log) => (
                     <tr
                       key={log.id}
-                      className="hover:bg-zinc-50/70 dark:hover:bg-surface-elevated/60 transition-colors"
+                      className="hover:bg-zinc-50 dark:hover:bg-zinc-900/50 transition-colors"
                     >
-                      <td className="px-4 py-2.5 font-mono text-[11px] text-zinc-600 dark:text-zinc-300 whitespace-nowrap">
+                      <td className="px-4 py-3 font-mono text-[11px] text-zinc-600 dark:text-zinc-300 whitespace-nowrap tabular-nums">
                         {formatDateTime(log.sent_at)}
                       </td>
-                      <td className="px-4 py-2.5">
-                        <Badge tone={log.event_type === "overdue" ? "red" : "amber"}>
-                          {log.event_type}
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <Badge tone={log.event_type === "overdue" ? "red" : "amber"} dot>
+                          {log.event_type === "overdue" ? "Vencido" : "Vence em breve"}
                         </Badge>
                       </td>
-                      <td className="px-4 py-2.5">
-                        <Badge tone={toneForAlertStatus(log.status)}>{log.status}</Badge>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <Badge tone={toneForAlertStatus(log.status)} dot>
+                          {log.status === "sent" ? "Enviado" : "Falha"}
+                        </Badge>
                       </td>
-                      <td className="px-4 py-2.5 font-mono text-[11px] text-zinc-600 dark:text-zinc-300">
+                      <td className="px-4 py-3 font-mono text-[11px] text-zinc-600 dark:text-zinc-300 tabular-nums">
                         {log.http_status ?? "—"}
                       </td>
-                      <td className="px-4 py-2.5 text-[11px] text-zinc-600 dark:text-zinc-400">
-                        <span className="font-mono">
+                      <td className="px-4 py-3 text-xs text-zinc-600 dark:text-zinc-400">
+                        <span>
                           {departmentMap[log.department_id]?.name || log.department_id.slice(0, 8)}
                         </span>
                         {log.error_message && (
-                          <span className="ml-2 text-rose-600 dark:text-rose-400 font-mono">
+                          <span className="ml-2 text-rose-600 dark:text-rose-400 font-mono text-[11px]">
                             · {log.error_message}
                           </span>
                         )}
@@ -320,7 +330,7 @@ export function WebhooksPage() {
         </div>
 
         {alertsPages > 1 && (
-          <div className="flex items-center justify-between pt-1 text-xs text-zinc-500 dark:text-zinc-400 font-mono">
+          <div className="flex items-center justify-between pt-1 text-xs text-zinc-500 dark:text-zinc-400 font-mono tabular-nums">
             <span>
               Página {alertsPage} de {alertsPages}
             </span>
@@ -329,7 +339,7 @@ export function WebhooksPage() {
                 type="button"
                 disabled={alertsPage <= 1}
                 onClick={() => setAlertsPage((p) => p - 1)}
-                className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 dark:border-white/[0.08] px-2.5 py-1 hover:bg-zinc-100 dark:hover:bg-surface-elevated disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 dark:border-zinc-800 px-2.5 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-40"
               >
                 <ChevronLeft className="w-3.5 h-3.5" /> Anterior
               </button>
@@ -337,7 +347,7 @@ export function WebhooksPage() {
                 type="button"
                 disabled={alertsPage >= alertsPages}
                 onClick={() => setAlertsPage((p) => p + 1)}
-                className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 dark:border-white/[0.08] px-2.5 py-1 hover:bg-zinc-100 dark:hover:bg-surface-elevated disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 dark:border-zinc-800 px-2.5 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-40"
               >
                 Próxima <ChevronRight className="w-3.5 h-3.5" />
               </button>
@@ -346,12 +356,11 @@ export function WebhooksPage() {
         )}
       </section>
 
-      {/* Modal de criação de webhook */}
       <Modal
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         title="Novo endpoint de webhook"
-        description="Receba payloads JSON assinados via X-Folio-Signature (HMAC-SHA256) sempre que prazos entrarem em alerta."
+        description="Receba notificações JSON assinadas via X-Folio-Signature sempre que prazos entrarem na janela de alerta."
       >
         <form onSubmit={handleCreate} className="space-y-3.5">
           <div>
@@ -366,7 +375,7 @@ export function WebhooksPage() {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Ex.: Integração Slack Jurídico"
-              className="w-full rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#101013] px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-1 focus:ring-zinc-400 dark:focus:ring-zinc-600"
+              className={INPUT_CLASS}
             />
           </div>
 
@@ -380,7 +389,7 @@ export function WebhooksPage() {
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               placeholder="https://hooks.exemplo.com/folio"
-              className="w-full rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#101013] px-3 py-2 text-xs font-mono text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-1 focus:ring-zinc-400 dark:focus:ring-zinc-600"
+              className={`${INPUT_CLASS} font-mono`}
             />
           </div>
 
@@ -388,7 +397,7 @@ export function WebhooksPage() {
             <div>
               <label className="flex items-center gap-1 text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                 <span>Segredo HMAC (opcional)</span>
-                <Tooltip content="Mínimo 8 caracteres. Gera o cabeçalho X-Folio-Signature: sha256=...">
+                <Tooltip content="Mínimo 8 caracteres. Assina o corpo JSON no cabeçalho X-Folio-Signature.">
                   <HelpCircle className="w-3 h-3 text-zinc-400 cursor-help" />
                 </Tooltip>
               </label>
@@ -398,7 +407,7 @@ export function WebhooksPage() {
                 value={secret}
                 onChange={(e) => setSecret(e.target.value)}
                 placeholder="mín. 8 caracteres"
-                className="w-full rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#101013] px-3 py-2 text-xs font-mono text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-1 focus:ring-zinc-400 dark:focus:ring-zinc-600"
+                className={`${INPUT_CLASS} font-mono`}
               />
             </div>
 
@@ -411,7 +420,7 @@ export function WebhooksPage() {
                   value={departmentId}
                   onChange={(e) => setDepartmentId(e.target.value)}
                   required
-                  className="w-full rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#101013] px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-zinc-400 dark:focus:ring-zinc-600"
+                  className={INPUT_CLASS}
                 >
                   {departments.map((dept) => (
                     <option key={dept.id} value={dept.id}>
@@ -424,24 +433,24 @@ export function WebhooksPage() {
           </div>
 
           {formError && (
-            <div className="rounded-xl border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2">
+            <div className="rounded-lg border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{formError}</span>
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-200 dark:border-white/[0.06]">
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-zinc-200 dark:border-zinc-800/80">
             <button
               type="button"
               onClick={() => setCreateOpen(false)}
-              className="rounded-lg border border-zinc-200 dark:border-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300"
+              className="rounded-lg border border-zinc-200 dark:border-zinc-800 px-3.5 py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300"
             >
               Cancelar
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="rounded-lg bg-zinc-900 dark:bg-zinc-100 px-3.5 py-1.5 text-xs font-medium text-white dark:text-zinc-950 hover:bg-zinc-800 dark:hover:bg-white disabled:opacity-40"
+              className="rounded-lg bg-zinc-950 text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200 px-4 py-1.5 text-xs font-medium disabled:opacity-40 transition-colors"
             >
               {submitting ? "Validando..." : "Salvar webhook"}
             </button>

@@ -26,6 +26,7 @@ import { SegmentedControl } from "../components/ui/SegmentedControl";
 import { Tooltip } from "../components/ui/Tooltip";
 import { useAuth } from "../contexts/AuthContext";
 import { useToast } from "../contexts/ToastContext";
+import { useWorkspace } from "../contexts/WorkspaceContext";
 import { api } from "../lib/api";
 import {
   DEADLINE_CATEGORY_LABEL,
@@ -45,6 +46,7 @@ type DetailTab = "chunks" | "deadlines";
 export function DocumentDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { departmentMap, canWrite } = useAuth();
+  const { setTopbar, refreshSummary } = useWorkspace();
   const { notify } = useToast();
   const navigate = useNavigate();
 
@@ -101,7 +103,7 @@ export function DocumentDetailPage() {
     void loadChunks();
   }, [loadChunks]);
 
-  const handleOpenDownload = async () => {
+  const handleOpenDownload = useCallback(async () => {
     if (!doc) return;
     setBusyAction("download");
     try {
@@ -112,28 +114,74 @@ export function DocumentDetailPage() {
     } finally {
       setBusyAction(null);
     }
-  };
+  }, [doc, notify]);
 
-  const handleReprocess = async () => {
+  const handleReprocess = useCallback(async () => {
     if (!doc) return;
     setBusyAction("reprocess");
     try {
       const updated = await api.reprocessDocument(doc.id);
       setDoc(updated);
-      notify("Reprocessamento agendado na fila ARQ.", "success");
+      notify("Documento colocado na fila para reprocessamento.", "success");
     } catch (err) {
       notify(err instanceof Error ? err.message : "Erro ao reprocessar documento.", "error");
     } finally {
       setBusyAction(null);
     }
-  };
+  }, [doc, notify]);
+
+  useEffect(() => {
+    setTopbar({
+      breadcrumb: { label: "Documentos", to: "/documents" },
+      title: doc ? doc.title : "Detalhe do documento",
+      actions: doc ? (
+        <>
+          <button
+            type="button"
+            disabled={busyAction === "download"}
+            onClick={() => void handleOpenDownload()}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-950 text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200 px-3.5 py-1.5 text-xs font-medium transition-colors"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+            <span>Abrir / Baixar</span>
+          </button>
+          {canWrite && (
+            <>
+              <Tooltip content="Reprocessa leitura do arquivo, trechos e sugestões de prazos">
+                <button
+                  type="button"
+                  disabled={busyAction === "reprocess"}
+                  onClick={() => void handleReprocess()}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] hover:border-zinc-300 dark:hover:border-zinc-700 px-3 py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300 transition-colors"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${busyAction === "reprocess" ? "animate-spin" : ""}`}
+                  />
+                  <span className="hidden sm:inline">Reprocessar</span>
+                </button>
+              </Tooltip>
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/25 px-2.5 py-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                aria-label="Excluir documento"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </>
+          )}
+        </>
+      ) : undefined,
+    });
+  }, [busyAction, canWrite, doc, handleOpenDownload, handleReprocess, setTopbar]);
 
   const handleDelete = async () => {
     if (!doc) return;
     setBusyAction("delete");
     try {
       await api.deleteDocument(doc.id);
-      notify("Documento removido do storage e do banco.", "success");
+      notify("Documento excluído.", "success");
+      void refreshSummary();
       navigate("/documents", { replace: true });
     } catch (err) {
       notify(err instanceof Error ? err.message : "Erro ao excluir documento.", "error");
@@ -148,6 +196,7 @@ export function DocumentDetailPage() {
     try {
       const updated = await api.updateDeadline(deadlineId, { review_status });
       setDeadlines((prev) => prev.map((d) => (d.id === deadlineId ? updated : d)));
+      void refreshSummary();
       notify(
         review_status === "confirmed" ? "Prazo confirmado." : "Sugestão descartada.",
         "success",
@@ -160,14 +209,14 @@ export function DocumentDetailPage() {
   const copyHash = () => {
     if (!doc) return;
     void navigator.clipboard?.writeText(doc.sha256_hash);
-    notify("SHA-256 copiado.", "info");
+    notify("Assinatura SHA-256 copiada.", "info");
   };
 
   if (loading) {
     return (
       <div className="space-y-4">
-        <div className="h-24 rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-surface-dark animate-pulse" />
-        <div className="h-48 rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-surface-dark animate-pulse" />
+        <div className="h-28 rounded-xl border border-zinc-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] animate-pulse" />
+        <div className="h-48 rounded-xl border border-zinc-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] animate-pulse" />
       </div>
     );
   }
@@ -189,111 +238,84 @@ export function DocumentDetailPage() {
   }
 
   return (
-    <div className="space-y-5">
-      <Link
-        to="/documents"
-        className="inline-flex items-center gap-1.5 text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors"
-      >
-        <ArrowLeft className="w-3.5 h-3.5" /> Documentos
-      </Link>
-
-      {/* Cabeçalho e ações */}
-      <div className="rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-surface-dark p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-base font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
+    <div className="space-y-6">
+      {/* Cabeçalho com barra técnica compacta */}
+      <section className="rounded-xl border border-zinc-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] overflow-hidden">
+        <div className="p-5 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          <div className="min-w-0 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="text-base font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
                 {doc.title}
-              </h1>
-              <Badge tone={toneForDocumentStatus(doc.status)}>
+              </h2>
+              <Badge tone={toneForDocumentStatus(doc.status)} dot>
                 {DOCUMENT_STATUS_LABEL[doc.status]}
               </Badge>
             </div>
-            <p className="mt-1 text-xs font-mono text-zinc-500 dark:text-zinc-400">
-              {doc.original_filename} · {formatBytes(doc.size_bytes)} ·{" "}
-              {departmentMap[doc.department_id]?.name || "Departamento"}
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              <span className="font-mono">{doc.original_filename}</span> ·{" "}
+              {departmentMap[doc.department_id]?.name || "Departamento"} · enviado em{" "}
+              <span className="font-mono">{formatDateTime(doc.created_at)}</span>
             </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              disabled={busyAction === "download"}
-              onClick={handleOpenDownload}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 dark:bg-zinc-100 px-3 py-1.5 text-xs font-medium text-white dark:text-zinc-950 hover:bg-zinc-800 dark:hover:bg-white transition-colors"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              <span>Abrir / Baixar</span>
-            </button>
-
-            {canWrite && (
-              <>
-                <Tooltip content="Reenfileira extração, chunks, embeddings e prazos pendentes">
-                  <button
-                    type="button"
-                    disabled={busyAction === "reprocess"}
-                    onClick={handleReprocess}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 dark:border-white/[0.08] px-3 py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-surface-elevated transition-colors"
+            {doc.tags.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {doc.tags.map((t) => (
+                  <span
+                    key={t}
+                    className="rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-2 py-0.5 text-[11px] font-mono text-zinc-500 dark:text-zinc-400"
                   >
-                    <RefreshCw
-                      className={`w-3.5 h-3.5 ${busyAction === "reprocess" ? "animate-spin" : ""}`}
-                    />
-                    <span>Reprocessar</span>
-                  </button>
-                </Tooltip>
-
-                <button
-                  type="button"
-                  onClick={() => setDeleteConfirmOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/25 px-3 py-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Excluir</span>
-                </button>
-              </>
+                    #{t}
+                  </span>
+                ))}
+              </div>
             )}
           </div>
         </div>
 
         {doc.error_message && (
-          <div className="rounded-lg border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2">
+          <div className="mx-5 mb-4 rounded-lg border border-rose-500/25 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
             <span className="font-mono break-all">{doc.error_message}</span>
           </div>
         )}
 
-        {/* Metadados técnicos */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-zinc-200 dark:border-white/[0.06]">
-          <div>
+        {/* Barra técnica de metadados em JetBrains Mono */}
+        <div className="grid grid-cols-2 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-zinc-200 dark:divide-zinc-800/80 border-t border-zinc-200 dark:border-zinc-800/80 bg-zinc-50/70 dark:bg-[#0c0c0f]">
+          <div className="px-4 py-3">
             <p className="text-[10px] uppercase tracking-wider text-zinc-400">Páginas</p>
-            <p className="mt-0.5 text-xs font-mono font-medium text-zinc-900 dark:text-zinc-100">
+            <p className="mt-0.5 text-xs font-mono font-medium tabular-nums text-zinc-950 dark:text-zinc-100">
               {doc.page_count ?? "—"}
             </p>
           </div>
-          <div>
+          <div className="px-4 py-3">
             <p className="text-[10px] uppercase tracking-wider text-zinc-400">Trechos</p>
-            <p className="mt-0.5 text-xs font-mono font-medium text-zinc-900 dark:text-zinc-100">
+            <p className="mt-0.5 text-xs font-mono font-medium tabular-nums text-zinc-950 dark:text-zinc-100">
               {doc.chunk_count ?? "—"}
             </p>
           </div>
-          <div>
+          <div className="px-4 py-3">
             <p className="text-[10px] uppercase tracking-wider text-zinc-400">Processamento</p>
-            <p className="mt-0.5 text-xs font-mono font-medium text-zinc-900 dark:text-zinc-100">
+            <p className="mt-0.5 text-xs font-mono font-medium tabular-nums text-zinc-950 dark:text-zinc-100">
               {doc.processing_ms !== null ? `${doc.processing_ms} ms` : "—"}
             </p>
           </div>
-          <div>
+          <div className="px-4 py-3">
+            <p className="text-[10px] uppercase tracking-wider text-zinc-400">Tamanho</p>
+            <p className="mt-0.5 text-xs font-mono font-medium tabular-nums text-zinc-950 dark:text-zinc-100">
+              {formatBytes(doc.size_bytes)}
+            </p>
+          </div>
+          <div className="px-4 py-3 col-span-2 sm:col-span-1">
             <p className="text-[10px] uppercase tracking-wider text-zinc-400">SHA-256</p>
-            <div className="mt-0.5 flex items-center gap-1">
+            <div className="mt-0.5 flex items-center gap-1.5">
               <Tooltip content={doc.sha256_hash}>
-                <span className="text-xs font-mono text-zinc-900 dark:text-zinc-100">
+                <span className="text-xs font-mono text-zinc-950 dark:text-zinc-100">
                   {doc.sha256_hash.slice(0, 12)}…
                 </span>
               </Tooltip>
               <button
                 type="button"
                 onClick={copyHash}
-                className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                className="text-zinc-400 hover:text-indigo-500 transition-colors"
                 aria-label="Copiar SHA-256"
               >
                 <Copy className="w-3 h-3" />
@@ -301,30 +323,16 @@ export function DocumentDetailPage() {
             </div>
           </div>
         </div>
+      </section>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-zinc-400 dark:text-zinc-500">
-          <div className="flex flex-wrap gap-1.5">
-            {doc.tags.map((t) => (
-              <span
-                key={t}
-                className="rounded border border-zinc-200 dark:border-white/[0.08] px-1.5 py-0.5 text-[10px]"
-              >
-                #{t}
-              </span>
-            ))}
-          </div>
-          <span>Enviado em {formatDateTime(doc.created_at)}</span>
-        </div>
-      </div>
-
-      {/* Abas: Trechos Indexados / Prazos do Documento */}
+      {/* Abas: Trechos Indexados / Prazos Extraídos */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SegmentedControl<DetailTab>
           value={tab}
           onChange={setTab}
           options={[
             { value: "chunks", label: "Trechos Indexados", count: chunksTotal },
-            { value: "deadlines", label: "Prazos do Documento", count: deadlines.length },
+            { value: "deadlines", label: "Prazos Extraídos", count: deadlines.length },
           ]}
         />
 
@@ -332,7 +340,7 @@ export function DocumentDetailPage() {
           <button
             type="button"
             onClick={() => setCreateDeadlineOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-surface-dark hover:bg-zinc-100 dark:hover:bg-surface-elevated px-3 py-1.5 text-xs font-medium text-zinc-800 dark:text-zinc-200 transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-950 text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200 px-3 py-1.5 text-xs font-medium transition-colors"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Adicionar prazo</span>
@@ -343,24 +351,26 @@ export function DocumentDetailPage() {
       {tab === "chunks" ? (
         <div className="space-y-3">
           {chunks.length === 0 ? (
-            <div className="rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-surface-dark p-8 text-center text-xs text-zinc-500 dark:text-zinc-400">
+            <div className="rounded-xl border border-zinc-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] p-10 text-center text-xs text-zinc-500 dark:text-zinc-400">
               {doc.status === "indexed"
-                ? "Nenhum trecho disponível."
-                : "Os trechos aparecerão assim que o worker finalizar o processamento."}
+                ? "Nenhum trecho disponível para exibição."
+                : "Os trechos aparecerão assim que a leitura do arquivo for concluída."}
             </div>
           ) : (
             chunks.map((chunk) => (
               <article
                 key={chunk.id}
-                className="rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-surface-dark p-4 space-y-2"
+                className="rounded-xl border border-zinc-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] p-4 space-y-2.5"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-[11px] text-zinc-400">
-                    Chunk #{chunk.chunk_index + 1}
+                    Trecho #{chunk.chunk_index + 1}
                   </span>
-                  <Badge tone="neutral">Pág. {chunk.page_number}</Badge>
+                  <Badge tone="neutral" className="font-mono">
+                    Pág. {chunk.page_number}
+                  </Badge>
                 </div>
-                <p className="text-xs leading-relaxed text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap">
+                <p className="text-[13px] leading-relaxed text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap">
                   {chunk.content}
                 </p>
               </article>
@@ -368,7 +378,7 @@ export function DocumentDetailPage() {
           )}
 
           {chunksPages > 1 && (
-            <div className="flex items-center justify-between pt-2 text-xs text-zinc-500 dark:text-zinc-400 font-mono">
+            <div className="flex items-center justify-between pt-2 text-xs text-zinc-500 dark:text-zinc-400 font-mono tabular-nums">
               <span>
                 Página {chunksPage} de {chunksPages} ({chunksTotal} trechos)
               </span>
@@ -377,7 +387,7 @@ export function DocumentDetailPage() {
                   type="button"
                   disabled={chunksPage <= 1}
                   onClick={() => setChunksPage((p) => p - 1)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 dark:border-white/[0.08] px-2.5 py-1 hover:bg-zinc-100 dark:hover:bg-surface-elevated disabled:opacity-40"
+                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 dark:border-zinc-800 px-2.5 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-40"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" /> Anterior
                 </button>
@@ -385,7 +395,7 @@ export function DocumentDetailPage() {
                   type="button"
                   disabled={chunksPage >= chunksPages}
                   onClick={() => setChunksPage((p) => p + 1)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 dark:border-white/[0.08] px-2.5 py-1 hover:bg-zinc-100 dark:hover:bg-surface-elevated disabled:opacity-40"
+                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 dark:border-zinc-800 px-2.5 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-40"
                 >
                   Próxima <ChevronRight className="w-3.5 h-3.5" />
                 </button>
@@ -396,37 +406,36 @@ export function DocumentDetailPage() {
       ) : (
         <div className="space-y-3">
           {deadlines.length === 0 ? (
-            <div className="rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-surface-dark p-8 text-center text-xs text-zinc-500 dark:text-zinc-400">
+            <div className="rounded-xl border border-zinc-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] p-10 text-center text-xs text-zinc-500 dark:text-zinc-400">
               Nenhum prazo identificado ou cadastrado para este documento.
             </div>
           ) : (
             deadlines.map((dl) => {
               const formattedAmount = formatMoney(dl.amount_cents, dl.currency);
+              const isPending = dl.review_status === "pending_review";
               return (
                 <article
                   key={dl.id}
-                  className="rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-surface-dark p-4 space-y-2.5"
+                  className="rounded-xl border border-zinc-200 dark:border-zinc-800/80 bg-white dark:bg-[#111114] p-4 space-y-3"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                      <h3 className="text-sm font-semibold text-zinc-950 dark:text-zinc-100">
                         {dl.title}
                       </h3>
-                      <p className="mt-0.5 text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+                      <p className="mt-1 text-[11px] font-mono text-zinc-500 dark:text-zinc-400 tabular-nums">
                         {DEADLINE_CATEGORY_LABEL[dl.category]} · {formatDate(dl.due_date)} ·{" "}
                         {formatDaysRemaining(dl.days_remaining, Boolean(dl.completed_at))}
                         {formattedAmount ? ` · ${formattedAmount}` : ""}
-                        {dl.source_page ? ` · Pág. ${dl.source_page}` : ""}
                       </p>
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      {dl.review_status !== "confirmed" && (
-                        <Badge tone={toneForReviewStatus(dl.review_status)}>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {dl.review_status !== "confirmed" ? (
+                        <Badge tone={toneForReviewStatus(dl.review_status)} dot>
                           {REVIEW_STATUS_LABEL[dl.review_status]}
                         </Badge>
-                      )}
-                      {dl.review_status === "confirmed" && (
-                        <Badge tone={toneForUrgency(dl.urgency)}>
+                      ) : (
+                        <Badge tone={toneForUrgency(dl.urgency)} dot>
                           {DEADLINE_URGENCY_LABEL[dl.urgency]}
                         </Badge>
                       )}
@@ -434,26 +443,33 @@ export function DocumentDetailPage() {
                   </div>
 
                   {dl.source_excerpt && (
-                    <blockquote className="rounded-lg border border-zinc-200 dark:border-white/[0.06] bg-zinc-50 dark:bg-[#101013] px-3 py-2 text-[11px] text-zinc-600 dark:text-zinc-400 italic">
-                      &ldquo;{dl.source_excerpt}&rdquo;
+                    <blockquote className="rounded-lg border border-zinc-200 dark:border-zinc-800 border-l-2 border-l-amber-500/70 bg-zinc-50 dark:bg-[#0c0c0f] px-3.5 py-2.5 flex items-start justify-between gap-3">
+                      <span className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
+                        &ldquo;{dl.source_excerpt}&rdquo;
+                      </span>
+                      {dl.source_page && (
+                        <Badge tone="neutral" className="font-mono shrink-0">
+                          Pág. {dl.source_page}
+                        </Badge>
+                      )}
                     </blockquote>
                   )}
 
-                  {canWrite && dl.review_status === "pending_review" && (
+                  {canWrite && isPending && (
                     <div className="flex items-center gap-2 pt-1">
                       <button
                         type="button"
                         onClick={() => handleReviewDeadline(dl.id, "confirmed")}
-                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-950 text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200 px-3 py-1.5 text-xs font-medium transition-colors"
                       >
-                        <Check className="w-3 h-3" /> Confirmar
+                        <Check className="w-3.5 h-3.5" /> Confirmar
                       </button>
                       <button
                         type="button"
                         onClick={() => handleReviewDeadline(dl.id, "dismissed")}
-                        className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 dark:border-white/[0.08] px-2.5 py-1 text-[11px] font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-surface-elevated"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
                       >
-                        <X className="w-3 h-3" /> Descartar
+                        <X className="w-3.5 h-3.5" /> Descartar
                       </button>
                     </div>
                   )}
@@ -464,19 +480,18 @@ export function DocumentDetailPage() {
         </div>
       )}
 
-      {/* Modal de confirmação de exclusão */}
       <Modal
         open={deleteConfirmOpen}
         onClose={() => setDeleteConfirmOpen(false)}
         title="Excluir documento"
-        description="Esta ação remove o arquivo original do MinIO, seus trechos indexados e os prazos vinculados."
+        description="Esta ação remove definitivamente o arquivo original, seus trechos indexados e os prazos vinculados."
         maxWidthClass="max-w-md"
       >
         <div className="flex items-center justify-end gap-2">
           <button
             type="button"
             onClick={() => setDeleteConfirmOpen(false)}
-            className="rounded-lg border border-zinc-200 dark:border-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300"
+            className="rounded-lg border border-zinc-200 dark:border-zinc-800 px-3.5 py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300"
           >
             Cancelar
           </button>
@@ -496,7 +511,10 @@ export function DocumentDetailPage() {
         onClose={() => setCreateDeadlineOpen(false)}
         fixedDocumentId={doc.id}
         fixedDocumentTitle={doc.title}
-        onCreated={(dl) => setDeadlines((prev) => [dl, ...prev])}
+        onCreated={(dl) => {
+          setDeadlines((prev) => [dl, ...prev]);
+          void refreshSummary();
+        }}
       />
     </div>
   );

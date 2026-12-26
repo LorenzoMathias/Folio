@@ -155,6 +155,18 @@ services:
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-intfloat/multilingual-e5-small}
     volumes:
       - fastembed_cache:/root/.cache
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import os, redis; redis.from_url(os.environ['REDIS_URL']).ping()",
+        ]
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+      retries: 5
 
   web:
     profiles: ["full"]
