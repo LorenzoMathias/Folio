@@ -1,34 +1,27 @@
 # Folio
 
-Plataforma de inteligência documental e gestão de contratos em estrutura monorepo (`api/` e `web/`).
+Plataforma de inteligência documental e gestão de contratos construída com FastAPI, React, PostgreSQL 16 (`pgvector`), Redis 7 e MinIO.
 
-O projeto exercita um pipeline completo de ingestão, indexação, busca e alertas sobre contratos corporativos sem dependência de APIs externas pagas:
+O projeto foi criado para fins de estudo sobre processamento assíncrono com workers e cron, busca híbrida combinando texto exato e vetores (RRF), armazenamento de objetos com Presigned URLs, controle de acesso por departamento (RBAC) e envio seguro de webhooks. Você sobe arquivos PDF, DOCX ou Markdown, o sistema extrai e indexa o conteúdo página por página, permite buscar trechos apontando a página de origem, sugere prazos e valores contratuais para revisão humana e dispara alertas automáticos antes do vencimento.
 
-- **Ingestão assíncrona** com **ARQ + Redis** desacoplando upload HTTP da extração de texto e geração de embeddings.
-- **Embeddings locais plugáveis** em CPU via `fastembed` (`intfloat/multilingual-e5-small`, 384 dimensões, PT-BR/EN) e provedor determinístico offline (`EMBEDDING_PROVIDER=deterministic`) para testes e CI.
-- **Busca híbrida com Reciprocal Rank Fusion (`k = 60`)** combinando Full-Text Search em português (`tsvector` + `unaccent` + índice **GIN**) e busca vetorial por distância cosseno (`pgvector` + índice **HNSW**) no PostgreSQL 16.
-- **Armazenamento de objetos S3 compatível (MinIO)** com deduplicação por `SHA-256` por departamento e download direto via **Presigned URLs** temporárias (sem trafegar binários pela API).
-- **Extração determinística de prazos e valores** (datas PT-BR/EN/ISO, valores em `R$`/`USD`/`EUR` e avisos prévios relativos) integrada à ingestão, com fila de revisão humana (`pending_review` -> `confirmed` | `dismissed`) preservada em reprocessamentos.
-- **Isolamento RBAC por departamento** (`admin`, `editor`, `viewer`) em todas as consultas, uploads, buscas, prazos, webhooks e logs.
-- **Alertas automáticos por webhook** agendados via cron no ARQ, com proteção **anti-SSRF** (IPs literais + validação DNS no cadastro e no disparo), assinatura **HMAC-SHA256** (`X-Folio-Signature`), retries com backoff e cooldown de 24 horas.
+## Stack
 
----
+- **API e Worker:** Python 3.12, FastAPI, SQLAlchemy 2.0 async (`asyncpg`), Alembic, ARQ, `pypdf`, `python-docx`, `fastembed`
+- **Banco e fila:** PostgreSQL 16 (`pgvector`, `unaccent`, `tsvector`) e Redis 7
+- **Storage:** MinIO (compatível com S3v4)
+- **Frontend:** React 18, TypeScript, Vite, Tailwind CSS e `lucide-react`
+- **Infraestrutura:** Docker Compose e GitHub Actions
 
-## Stack e Decisões Técnicas
+## Decisões técnicas
 
-| Camada | Tecnologia | Decisão resumida |
-| --- | --- | --- |
-| Backend | Python 3.12, FastAPI, SQLAlchemy 2.0 async (`asyncpg`), Alembic | Arquitetura em camadas (`core`, `models`, `schemas`, `services`, `api/v1`) com logs estruturados JSON e `X-Request-ID`. |
-| Banco & Busca | PostgreSQL 16 (`pgvector`, `unaccent`, `tsvector`) | FTS em português com índice GIN + vetores `vector(384)` com índice HNSW no mesmo banco relacional, sem motor de busca externo. |
-| Fila & Cron | Redis 7 + ARQ | Worker assíncrono leve para ingestão (`process_document`) e verificação horária de vencimentos (`check_deadline_alerts`). |
-| Object Storage | MinIO (`pgsty/minio:latest` / S3v4) | Upload validado por extensão, MIME e magic bytes; downloads via Presigned URLs assinadas com `S3_PUBLIC_ENDPOINT_URL`. |
-| Embeddings | `fastembed` / `DeterministicEmbeddingProvider` | Interface única (`EmbeddingProvider`) que roda localmente em CPU em produção e em sub-milissegundos sem rede nos testes. |
-| Segurança | JWT (`PyJWT`), Argon2id (`pwdlib`), Anti-SSRF, HMAC-SHA256 | Escopo estrito por `department_id` para `editor`/`viewer`; bloqueio de redes privadas, loopback, link-local e DNS rebinding nos webhooks. |
-| Frontend | React 18, TypeScript, Vite, Tailwind CSS, `lucide-react` | SPA com tema dark em camadas (toggle light), layout centralizado com moldura lateral, Command Palette (`Ctrl+K` / `Shift+K`) e cliente HTTP tipado. |
+- **Ingestão assíncrona (ARQ + Redis):** o upload HTTP grava o arquivo no MinIO com `status = pending` e enfileira o job `process_document`, evitando travar a API durante extração de texto, chunking e geração de embeddings. Falhas ficam registradas no documento e podem ser reprocessadas via endpoint.
+- **Embeddings locais plugáveis:** a interface `EmbeddingProvider` roda localmente em CPU via `fastembed` (`intfloat/multilingual-e5-small`, 384 dimensões, PT-BR/EN) sem depender de APIs externas pagas, e alterna para `DeterministicEmbeddingProvider` nos testes e CI (`EMBEDDING_PROVIDER=deterministic`).
+- **Busca híbrida com RRF no PostgreSQL:** `document_chunks` mantém índice GIN em `search_vector` (`tsvector` com `unaccent` + stemming em português) e índice HNSW em `embedding` (`vector(384)`, distância cosseno). A busca combina os dois rankings usando Reciprocal Rank Fusion (`k = 60`), retornando o trecho e o número exato da página.
+- **Storage S3 e Presigned URLs:** uploads validam extensão, MIME e *magic bytes*, bloqueiam duplicatas por SHA-256 no mesmo departamento (`409 Conflict`) e liberam downloads via Presigned URLs temporárias do MinIO, sem trafegar binários pela API.
+- **Extração determinística de prazos:** durante a ingestão, um extrator offline em Python identifica datas (PT-BR, EN, ISO), avisos prévios relativos e valores monetários (`R$`, `USD`, `EUR`), criando sugestões em `pending_review` com página e trecho de origem. Reprocessamentos preservam prazos já confirmados, descartados ou manuais.
+- **RBAC e segurança nos webhooks:** autenticação JWT + Argon2id com isolamento estrito por `department_id` para `editor` e `viewer`. O cron horário de alertas revalida URLs contra SSRF (IPs privados, loopback, link-local e DNS rebinding), assina o payload com `X-Folio-Signature` (HMAC-SHA256), aplica retries com backoff e respeita cooldown de 24 horas.
 
----
-
-## Estrutura do Monorepo
+## Estrutura do monorepo
 
 ```text
 .
@@ -36,124 +29,121 @@ O projeto exercita um pipeline completo de ingestão, indexação, busca e alert
 │   ├── alembic/             # Migrations (pgvector, document_chunks, deadlines/webhooks/alerts)
 │   ├── app/
 │   │   ├── api/             # Healthchecks e roteadores /api/v1
-│   │   ├── core/            # Config, banco async, JWT/Argon2, logging JSON e request_id
+│   │   ├── core/            # Config, banco async, JWT/Argon2, logging JSON e X-Request-ID
 │   │   ├── models/          # SQLAlchemy 2.0 models
 │   │   ├── schemas/         # Contratos Pydantic v2
 │   │   ├── services/        # Storage, extração, chunking, embeddings, busca RRF, prazos, SSRF e alertas
 │   │   ├── seed.py          # Seed idempotente (3 departamentos + usuário admin)
 │   │   └── worker.py        # Worker ARQ + cron de alertas
-│   ├── tests/               # Testes de integração contra PostgreSQL 16 + Redis + MinIO reais
+│   ├── tests/               # Testes de integração contra PostgreSQL 16, Redis e MinIO reais
 │   └── Dockerfile
-├── web/                     # Frontend SPA React + TypeScript + Tailwind CSS
-│   ├── src/                 # Contextos, cliente API tipado, Command Palette e 6 telas
-│   ├── nginx.conf           # Fallback SPA para index.html
+├── web/                     # Frontend SPA React + TypeScript + Tailwind CSS (Command Palette, 6 telas)
+│   ├── src/
+│   ├── nginx.conf
 │   └── Dockerfile
 ├── .github/workflows/ci.yml # CI paralelo (API + Web)
 └── docker-compose.yml       # Infra base (padrão) + stack completa (--profile full)
 ```
 
----
-
-## Endpoints da API
+## Endpoints
 
 ### Observabilidade
 
 | Método | Rota | Descrição |
-| --- | --- | --- |
+| :--- | :--- | :--- |
 | `GET` | `/health/live` | Liveness probe do processo HTTP |
 | `GET` | `/health/ready` | Readiness probe validando conexão real com PostgreSQL, Redis e MinIO |
 
 ### `/api/v1`
 
 | Grupo | Método | Rota | Permissão | Descrição |
-| --- | --- | --- | --- | --- |
-| Auth | `POST` | `/api/v1/auth/register` | Público (`viewer`) / `admin` (qualquer papel) | Cadastro de usuário |
+| :--- | :--- | :--- | :--- | :--- |
+| Auth | `POST` | `/api/v1/auth/register` | Público (`viewer`) / `admin` | Cadastro de usuário |
 | Auth | `POST` | `/api/v1/auth/login` | Público | Autenticação retornando JWT Bearer |
 | Auth | `GET` | `/api/v1/auth/me` | Autenticado | Dados do usuário autenticado |
 | Departamentos | `GET` | `/api/v1/departments` | Autenticado | Lista departamentos |
 | Departamentos | `POST` | `/api/v1/departments` | `admin` | Cria departamento |
-| Documentos | `POST` | `/api/v1/documents` | `admin`, `editor` | Upload (`PDF`, `DOCX`, `MD`), SHA-256 (`409` em duplicata), MinIO e fila ARQ |
-| Documentos | `GET` | `/api/v1/documents` | Autenticado (escopo depto.) | Listagem paginada com filtros (`status`, `department_id`, `tag`, `q`) |
-| Documentos | `GET` | `/api/v1/documents/{id}` | Autenticado (escopo depto.) | Metadados e status de processamento |
-| Documentos | `GET` | `/api/v1/documents/{id}/download` | Autenticado (escopo depto.) | Gera Presigned URL temporária no MinIO |
-| Documentos | `GET` | `/api/v1/documents/{id}/chunks` | Autenticado (escopo depto.) | Trechos indexados paginados com número de página |
+| Documentos | `POST` | `/api/v1/documents` | `admin`, `editor` | Upload (PDF, DOCX, MD), SHA-256 (`409` em duplicata), MinIO e fila ARQ |
+| Documentos | `GET` | `/api/v1/documents` | Autenticado (depto.) | Listagem paginada com filtros (`status`, `department_id`, `tag`, `q`) |
+| Documentos | `GET` | `/api/v1/documents/{id}` | Autenticado (depto.) | Metadados e status de processamento |
+| Documentos | `GET` | `/api/v1/documents/{id}/download` | Autenticado (depto.) | Gera Presigned URL temporária no MinIO |
+| Documentos | `GET` | `/api/v1/documents/{id}/chunks` | Autenticado (depto.) | Trechos indexados paginados com número de página |
 | Documentos | `POST` | `/api/v1/documents/{id}/reprocess` | `admin`, `editor` (depto.) | Reseta para `pending` e reenfileira no ARQ (`202`) |
 | Documentos | `DELETE` | `/api/v1/documents/{id}` | `admin`, `editor` (depto.) | Remove objeto do MinIO e registros no banco |
-| Busca | `POST` / `GET` | `/api/v1/search` | Autenticado (escopo depto.) | Busca `hybrid` (RRF), `fulltext` ou `semantic` |
-| Prazos | `GET` | `/api/v1/deadlines` | Autenticado (escopo depto.) | Listagem paginada com `urgency` e `days_remaining` dinâmicos |
-| Prazos | `GET` | `/api/v1/deadlines/summary` | Autenticado (escopo depto.) | Contadores (`overdue`, `due_soon`, `on_track`, `completed`, `pending_review`, `total`) |
+| Busca | `POST` / `GET` | `/api/v1/search` | Autenticado (depto.) | Busca `hybrid` (RRF), `fulltext` ou `semantic` |
+| Prazos | `GET` | `/api/v1/deadlines` | Autenticado (depto.) | Listagem paginada com `urgency` e `days_remaining` dinâmicos |
+| Prazos | `GET` | `/api/v1/deadlines/summary` | Autenticado (depto.) | Contadores (`overdue`, `due_soon`, `on_track`, `completed`, `pending_review`, `total`) |
 | Prazos | `POST` | `/api/v1/documents/{document_id}/deadlines` | `admin`, `editor` (depto.) | Cria prazo manual confirmado |
 | Prazos | `PATCH` | `/api/v1/deadlines/{id}` | `admin`, `editor` (depto.) | Edita, confirma/descarta sugestão ou marca `completed_at` |
 | Prazos | `DELETE` | `/api/v1/deadlines/{id}` | `admin`, `editor` (depto.) | Remove prazo |
 | Prazos | `POST` | `/api/v1/deadlines/check-alerts` | `admin` | Dispara checagem e envio de alertas imediatamente |
 | Webhooks | `GET` / `POST` / `PATCH` / `DELETE` | `/api/v1/webhooks` | `admin`, `editor` (depto.) | CRUD de endpoints com validação anti-SSRF e segredo HMAC |
-| Alertas | `GET` | `/api/v1/alerts` | Autenticado (escopo depto.) | Histórico paginado de envios (`alert_logs`) |
+| Alertas | `GET` | `/api/v1/alerts` | Autenticado (depto.) | Histórico paginado de envios (`alert_logs`) |
 
----
+## Como rodar localmente
 
-## Como Executar
+### Modo desenvolvimento
 
-### 1. Modo Desenvolvimento (infra no Docker + API, Worker e Web locais)
+Requisitos: Docker + Docker Compose, Python 3.12+ com `uv` e Node.js 20+.
 
-**Requisitos:** Docker + Docker Compose, Python 3.12+ com `uv`, Node.js 20+.
+Sobe PostgreSQL 16 (`pgvector`), Redis 7 e MinIO (com criação automática do bucket `folio-documents`):
 
 ```bash
-# 1. Subir PostgreSQL 16 (pgvector), Redis 7 e MinIO (+ bucket folio-documents)
 cp .env.example .env
 docker compose up -d
+```
 
-# 2. Preparar backend, aplicar migrations e rodar seed idempotente
+Na pasta `api/`, instale as dependências, aplique as migrations, rode o seed e inicie a API:
+
+```bash
 cd api
 cp .env.example .env
 uv sync
 uv run alembic upgrade head
 uv run python -m app.seed
-
-# 3. Iniciar API HTTP (Terminal 1)
 uv run uvicorn app.main:app --reload --port 8000
+```
 
-# 4. Iniciar Worker ARQ (Terminal 2)
+Em outro terminal dentro de `api/`, inicie o worker ARQ:
+
+```bash
 uv run arq app.worker.WorkerSettings
+```
 
-# 5. Iniciar Frontend Vite (Terminal 3, a partir da raiz)
-cd ../web
+Na pasta `web/`, inicie o frontend:
+
+```bash
+cd web
 cp .env.example .env
 npm ci
 npm run dev
 ```
 
-- Frontend (dev): `http://localhost:5173`
-- API / OpenAPI: `http://localhost:8000/docs`
-- Console MinIO: `http://localhost:9001` (`folio` / `folio-secret`)
-- Credenciais iniciais do seed: `admin@folio.local` / `ChangeMe123!`
+- **Frontend (dev):** `http://localhost:5173`
+- **API / OpenAPI:** `http://localhost:8000/docs`
+- **Console MinIO:** `http://localhost:9001` (`folio` / `folio-secret`)
+- **Usuário inicial do seed:** `admin@folio.local` / `ChangeMe123!`
 
-> Todas as portas da infraestrutura podem ser sobrescritas no `.env` raiz (`DB_PORT`, `REDIS_PORT`, `MINIO_API_PORT`, `MINIO_CONSOLE_PORT`, `API_PORT`, `WEB_PORT`).
+As portas podem ser sobrescritas no `.env` da raiz (`DB_PORT`, `REDIS_PORT`, `MINIO_API_PORT`, `MINIO_CONSOLE_PORT`, `API_PORT`, `WEB_PORT`).
 
-### 2. Stack Completa via Docker Compose (`--profile full`)
+### Stack completa com Docker
 
-Sobe PostgreSQL, Redis, MinIO, API (aplicando `alembic upgrade head` e seed automaticamente), Worker ARQ e Frontend Nginx em um único comando:
+Para subir PostgreSQL, Redis, MinIO, API (aplicando migrations e seed automaticamente), worker ARQ e frontend Nginx de uma vez:
 
 ```bash
 cp .env.example .env
 docker compose --profile full up --build -d
 ```
 
-- Frontend (Nginx): `http://localhost:3000`
-- API: `http://localhost:8000`
-
-Para encerrar:
+O frontend fica disponível em `http://localhost:3000` e a API em `http://localhost:8000`. Para encerrar:
 
 ```bash
 docker compose --profile full down
 ```
 
----
+## Testes e verificação
 
-## Testes e Lint
-
-### Backend (`api/`)
-
-Requer PostgreSQL 16, Redis e MinIO em execução (`docker compose up -d`). Os testes criam automaticamente o banco `folio_test` e o bucket `folio-documents-test` e usam `EMBEDDING_PROVIDER=deterministic`.
+Na API (com `docker compose up -d` em execução; os testes criam automaticamente o banco `folio_test`, o bucket `folio-documents-test` e usam `EMBEDDING_PROVIDER=deterministic`):
 
 ```bash
 cd api
@@ -162,7 +152,7 @@ uv run ruff format --check .
 uv run pytest
 ```
 
-### Frontend (`web/`)
+No frontend:
 
 ```bash
 cd web
