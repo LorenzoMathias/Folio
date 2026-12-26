@@ -37,18 +37,24 @@ os.environ["LOG_LEVEL"] = "WARNING"
 os.environ["SEED_ADMIN_EMAIL"] = "admin@example.com"
 os.environ["SEED_ADMIN_PASSWORD"] = "AdminPass123!"
 os.environ["ENVIRONMENT"] = "test"
+os.environ["EMBEDDING_PROVIDER"] = "deterministic"
 
 import asyncpg  # noqa: E402
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
+from docx import Document as DocxDocument  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402
+from pypdf import PdfWriter  # noqa: E402
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject  # noqa: E402
+from redis.asyncio import Redis  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
 from app.core.config import settings  # noqa: E402
 from app.core.db import SessionLocal  # noqa: E402
 from app.main import app  # noqa: E402
 from app.seed import run_seed  # noqa: E402
+from app.services.queue import close_task_queue  # noqa: E402
 from app.services.storage import StorageService, get_storage  # noqa: E402
 
 ADMIN_EMAIL = os.environ["SEED_ADMIN_EMAIL"]
@@ -116,12 +122,19 @@ async def storage(_database: None) -> StorageService:
 async def _clean_state(storage: StorageService) -> AsyncIterator[None]:
     async with SessionLocal() as session:
         await session.execute(
-            text("TRUNCATE documents, users, departments RESTART IDENTITY CASCADE")
+            text("TRUNCATE document_chunks, documents, users, departments RESTART IDENTITY CASCADE")
         )
         await session.commit()
         await run_seed(session)
     await storage.empty_bucket()
+    await close_task_queue()
+    redis_client = Redis.from_url(settings.redis_url)
+    try:
+        await redis_client.flushdb()
+    finally:
+        await redis_client.aclose()
     yield
+    await close_task_queue()
 
 
 @pytest.fixture
@@ -218,6 +231,65 @@ def make_docx(content: str = "Contrato DOCX") -> bytes:
 
 def make_markdown(content: str = "# Política interna") -> bytes:
     return f"{content}\n\nGerado em teste {uuid.uuid4()}.\n".encode()
+
+
+def _pdf_escape(text_val: str) -> str:
+    return text_val.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+
+def make_real_pdf(pages: list[str]) -> bytes:
+    """Constrói um PDF multipágina válido com streams de texto extraíveis pelo `pypdf`."""
+    writer = PdfWriter()
+    font_dict = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject("/Helvetica"),
+            NameObject("/Encoding"): NameObject("/WinAnsiEncoding"),
+        }
+    )
+    font_ref = writer._add_object(font_dict)
+
+    for page_text in pages:
+        page = writer.add_blank_page(width=595, height=842)
+        resources = DictionaryObject(
+            {NameObject("/Font"): DictionaryObject({NameObject("/F1"): font_ref})}
+        )
+        page[NameObject("/Resources")] = resources
+
+        lines = page_text.splitlines() or [""]
+        ops = ["BT", "/F1 11 Tf", "50 790 Td", "14 TL"]
+        for line in lines:
+            encoded_line = _pdf_escape(line)
+            ops.append(f"({encoded_line}) Tj T*")
+        ops.append("ET")
+        stream = DecodedStreamObject()
+        stream.set_data("\n".join(ops).encode("cp1252", errors="replace"))
+        stream_ref = writer._add_object(stream)
+        page[NameObject("/Contents")] = stream_ref
+
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+def make_real_docx(
+    paragraphs: list[str],
+    table_rows: list[list[str]] | None = None,
+) -> bytes:
+    """Constrói um DOCX real via `python-docx` com parágrafos e tabela opcional."""
+    doc = DocxDocument()
+    for para in paragraphs:
+        doc.add_paragraph(para)
+    if table_rows:
+        cols = max(len(r) for r in table_rows)
+        tbl = doc.add_table(rows=len(table_rows), cols=cols)
+        for r_idx, row in enumerate(table_rows):
+            for c_idx, val in enumerate(row):
+                tbl.cell(r_idx, c_idx).text = val
+    buf = io.BytesIO()
+    doc.save(buf)
+    return buf.getvalue()
 
 
 DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"

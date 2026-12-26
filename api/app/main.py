@@ -12,6 +12,7 @@ from app.core.db import engine
 from app.core.logging import configure_logging
 from app.core.middleware import RequestIDMiddleware
 from app.services.errors import ServiceError
+from app.services.queue import close_task_queue
 
 configure_logging(settings.log_level)
 logger = logging.getLogger("folio")
@@ -21,6 +22,7 @@ logger = logging.getLogger("folio")
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     logger.info("application startup", extra={"environment": settings.environment})
     yield
+    await close_task_queue()
     await engine.dispose()
     logger.info("application shutdown")
 

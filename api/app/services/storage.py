@@ -81,6 +81,17 @@ class StorageService:
             Metadata=metadata or {},
         )
 
+    async def get_object_bytes(self, key: str) -> bytes:
+        def _get() -> bytes:
+            response = self._client.get_object(Bucket=self.bucket, Key=key)
+            body = response["Body"]
+            try:
+                return body.read()
+            finally:
+                body.close()
+
+        return await asyncio.to_thread(_get)
+
     async def delete_object(self, key: str) -> None:
         await asyncio.to_thread(self._client.delete_object, Bucket=self.bucket, Key=key)
 

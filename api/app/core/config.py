@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -42,6 +43,13 @@ class Settings(BaseSettings):
     seed_admin_name: str = "Administrador"
     seed_admin_email: str = "admin@folio.local"
     seed_admin_password: str = "ChangeMe123!"  # noqa: S105
+
+    embedding_provider: Literal["fastembed", "deterministic"] = "fastembed"
+    embedding_model: str = "intfloat/multilingual-e5-small"
+    embedding_dimensions: int = Field(default=384, ge=1)
+
+    chunk_target_size: int = Field(default=700, ge=100, le=8000)
+    chunk_overlap: int = Field(default=100, ge=0, le=2000)
 
     health_check_timeout_seconds: float = 3.0
 

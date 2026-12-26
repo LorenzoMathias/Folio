@@ -11,10 +11,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.models.department import Department
 from app.models.document import Document, DocumentStatus
+from app.models.document_chunk import DocumentChunk
 from app.models.user import User, UserRole
-from app.schemas.document import DocumentPage, DocumentRead, DownloadURLResponse
+from app.schemas.document import (
+    DocumentChunkPage,
+    DocumentChunkRead,
+    DocumentPage,
+    DocumentRead,
+    DownloadURLResponse,
+)
 from app.services.errors import ConflictError, ForbiddenError, NotFoundError, ValidationError
 from app.services.file_validation import ValidatedFile
+from app.services.queue import TaskQueueService
 from app.services.storage import StorageService
 
 logger = logging.getLogger("folio.documents")
@@ -119,6 +127,7 @@ async def create_document(
     title: str | None,
     department_id: uuid.UUID | None,
     tags: list[str],
+    queue: TaskQueueService | None = None,
 ) -> Document:
     if user.role not in {UserRole.ADMIN, UserRole.EDITOR}:
         raise ForbiddenError("insufficient permissions")
@@ -198,6 +207,14 @@ async def create_document(
             "content_type": file.content_type,
         },
     )
+    if queue is not None:
+        try:
+            await queue.enqueue_process_document(document.id)
+        except Exception:
+            logger.exception(
+                "failed to enqueue document processing after upload",
+                extra={"document_id": str(document.id)},
+            )
     return document
 
 
@@ -230,6 +247,51 @@ async def delete_document(
     await session.delete(document)
     await session.commit()
     logger.info("document deleted", extra={"document_id": str(document_id)})
+
+
+async def reprocess_document(
+    session: AsyncSession,
+    queue: TaskQueueService,
+    user: User,
+    document_id: uuid.UUID,
+) -> Document:
+    document = await get_document_for_user(session, user, document_id)
+    if user.role not in {UserRole.ADMIN, UserRole.EDITOR}:
+        raise ForbiddenError("insufficient permissions")
+
+    document.status = DocumentStatus.PENDING
+    document.error_message = None
+    await session.commit()
+    await session.refresh(document)
+
+    await queue.enqueue_process_document(document.id)
+    logger.info("document reprocess scheduled", extra={"document_id": str(document.id)})
+    return document
+
+
+async def list_document_chunks(
+    session: AsyncSession,
+    user: User,
+    document_id: uuid.UUID,
+    *,
+    page: int,
+    page_size: int,
+) -> DocumentChunkPage:
+    document = await get_document_for_user(session, user, document_id)
+    base_stmt = select(DocumentChunk).where(DocumentChunk.document_id == document.id)
+    total = await session.scalar(select(func.count()).select_from(base_stmt.subquery())) or 0
+    rows = await session.scalars(
+        base_stmt.order_by(DocumentChunk.chunk_index.asc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    )
+    return DocumentChunkPage(
+        items=[DocumentChunkRead.model_validate(c) for c in rows],
+        total=total,
+        page=page,
+        page_size=page_size,
+        pages=math.ceil(total / page_size) if total else 0,
+    )
 
 
 async def _safe_delete_object(storage: StorageService, key: str) -> None:

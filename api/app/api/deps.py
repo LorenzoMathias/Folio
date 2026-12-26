@@ -10,12 +10,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import get_session
 from app.core.security import decode_access_token
 from app.models.user import User, UserRole
+from app.services.embeddings import EmbeddingProvider, get_embedding_provider
+from app.services.queue import TaskQueueService, get_task_queue
 from app.services.storage import StorageService, get_storage
 
 bearer_scheme = HTTPBearer(auto_error=False, description="JWT obtido em /api/v1/auth/login")
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 StorageDep = Annotated[StorageService, Depends(get_storage)]
+QueueDep = Annotated[TaskQueueService, Depends(get_task_queue)]
+EmbedderDep = Annotated[EmbeddingProvider, Depends(get_embedding_provider)]
 
 
 def _unauthorized(detail: str = "not authenticated") -> HTTPException:

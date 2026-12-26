@@ -13,11 +13,16 @@ from fastapi import (
     status,
 )
 
-from app.api.deps import CurrentUser, SessionDep, StorageDep, require_roles
+from app.api.deps import CurrentUser, QueueDep, SessionDep, StorageDep, require_roles
 from app.core.config import settings
 from app.models.document import DocumentStatus
 from app.models.user import User, UserRole
-from app.schemas.document import DocumentPage, DocumentRead, DownloadURLResponse
+from app.schemas.document import (
+    DocumentChunkPage,
+    DocumentPage,
+    DocumentRead,
+    DownloadURLResponse,
+)
 from app.services import document_service
 from app.services.file_validation import FileTooLargeError, InvalidFileError, validate_upload
 
@@ -39,6 +44,7 @@ Uploader = Annotated[User, Depends(require_roles(UserRole.ADMIN, UserRole.EDITOR
 async def upload_document(
     session: SessionDep,
     storage: StorageDep,
+    queue: QueueDep,
     user: Uploader,
     file: Annotated[UploadFile, File(description="PDF, DOCX ou Markdown (.md)")],
     title: Annotated[str | None, Form(max_length=255)] = None,
@@ -70,6 +76,7 @@ async def upload_document(
             title=title,
             department_id=department_id,
             tags=parsed_tags,
+            queue=queue,
         )
     finally:
         validated.stream.close()
@@ -121,3 +128,35 @@ async def delete_document(
 ) -> Response:
     await document_service.delete_document(session, storage, user, document_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/{document_id}/reprocess",
+    response_model=DocumentRead,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def reprocess_document(
+    document_id: uuid.UUID,
+    session: SessionDep,
+    queue: QueueDep,
+    user: CurrentUser,
+) -> DocumentRead:
+    document = await document_service.reprocess_document(session, queue, user, document_id)
+    return DocumentRead.model_validate(document)
+
+
+@router.get("/{document_id}/chunks", response_model=DocumentChunkPage)
+async def list_document_chunks(
+    document_id: uuid.UUID,
+    session: SessionDep,
+    user: CurrentUser,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> DocumentChunkPage:
+    return await document_service.list_document_chunks(
+        session,
+        user,
+        document_id,
+        page=page,
+        page_size=page_size,
+    )

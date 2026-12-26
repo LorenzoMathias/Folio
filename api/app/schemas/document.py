@@ -43,3 +43,22 @@ class DownloadURLResponse(BaseModel):
     expires_at: datetime
     filename: str
     content_type: str
+
+
+class DocumentChunkRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    document_id: uuid.UUID
+    chunk_index: int
+    page_number: int
+    content: str
+    created_at: datetime
+
+
+class DocumentChunkPage(BaseModel):
+    items: list[DocumentChunkRead]
+    total: int
+    page: int
+    page_size: int
+    pages: int

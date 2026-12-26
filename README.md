@@ -25,9 +25,13 @@ Plataforma de inteligência documental e gestão de contratos em estrutura monor
    uv run python -m app.seed
    ```
 
-3. **Iniciar o servidor:**
+3. **Iniciar a API e o Worker ARQ:**
    ```bash
+   # Terminal 1 — Servidor HTTP
    uv run uvicorn app.main:app --reload
+
+   # Terminal 2 — Worker de ingestão e embeddings (ARQ + Redis)
+   uv run arq app.worker.WorkerSettings
    ```
 
 4. **Qualidade e testes:**
